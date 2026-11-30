@@ -2,7 +2,7 @@
 
 Personal portfolio and consulting lead-generation site at `https://jorgesalgadomiranda.com/` (`CAPDESIS/jorgesalgadomiranda_landing`). Zero-build static HTML/CSS/vanilla JS paired with a same-origin PHP contact proxy.
 
-See parent `/Users/jorge/Documents/Apps/AGENTS.md` for workspace defaults, [`README.md`](README.md) for overview/forking, [`MASTER_SPEC.md`](MASTER_SPEC.md) for current architecture evidence, and [`HANDOFF.md`](HANDOFF.md) for historical session logs.
+See the workspace root `AGENTS.md` for workspace defaults, [`README.md`](README.md) for overview/forking, [`MASTER_SPEC.md`](MASTER_SPEC.md) for current architecture evidence, and [`HANDOFF.md`](HANDOFF.md) for historical session logs.
 
 ## Architecture and runtime notes
 
