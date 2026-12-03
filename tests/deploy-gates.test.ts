@@ -105,7 +105,7 @@ describe('deploy.yml: typed confirmations are replaced by measured gates', () =>
 
   test('gate steps fail closed and never continue on error', () => {
     const start = stepIndex('Load deploy gates from origin/main');
-    const end = stepIndex('Install Bun and run tests');
+    const end = stepIndex('Activate and verify preloaded Bun');
     const block = workflow.slice(start, end);
     expect(block).not.toContain('continue-on-error');
     expect(block).not.toContain('|| true');
@@ -116,7 +116,7 @@ describe('deploy.yml: typed confirmations are replaced by measured gates', () =>
 
   test('the rollback-point gate reads the origin over FTPS when the edge blocks the runner', () => {
     const start = stepIndex('Gate on a rebuildable rollback point');
-    const end = stepIndex('Install Bun and run tests');
+    const end = stepIndex('Activate and verify preloaded Bun');
     const block = workflow.slice(start, end);
     // Run 39698426255: Bot Fight Mode answered 403 to the runner three times
     // and the gate refused a healthy release. The origin read must exist,

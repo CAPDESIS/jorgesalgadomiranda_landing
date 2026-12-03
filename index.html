@@ -118,6 +118,21 @@
 }
 </script>
 
+<!-- Preconnect & critical font/style discovery before scripts -->
+<link rel="preconnect" href="https://capdesis.com" crossorigin />
+<link rel="dns-prefetch" href="https://stats.capdesis.com" />
+<link rel="dns-prefetch" href="https://static.cloudflareinsights.com" />
+<link rel="dns-prefetch" href="https://cal.com" />
+<link rel="preload" href="fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
+
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32x32.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
+<link rel="stylesheet" href="assets/styles.css" />
+
 <!--
   Umami Analytics - INACTIVO
   Para activar:
@@ -200,19 +215,6 @@
   }
 })();
 </script>
-<link rel="preconnect" href="https://capdesis.com" crossorigin />
-<link rel="preconnect" href="https://stats.capdesis.com" crossorigin />
-<link rel="preconnect" href="https://static.cloudflareinsights.com" crossorigin />
-<link rel="dns-prefetch" href="https://cal.com" />
-<link rel="preload" href="fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin />
-<link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
-
-<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-<link rel="icon" href="/favicon.ico" sizes="any" />
-<link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32x32.png" />
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-
-<link rel="stylesheet" href="assets/styles.css" />
 </head>
 <body data-origin="jsm">
 
@@ -456,7 +458,10 @@
       </div>
 
       <div class="about-side">
-        <img class="about-portrait" data-reveal src="assets/images/foto_perfil.png" alt="Jorge Salgado Miranda" loading="lazy" fetchpriority="auto" decoding="async" width="600" height="750" />
+        <picture>
+          <source srcset="assets/images/foto_perfil.webp" type="image/webp" />
+          <img class="about-portrait" data-reveal src="assets/images/foto_perfil.png" alt="Jorge Salgado Miranda" loading="lazy" fetchpriority="auto" decoding="async" width="600" height="750" />
+        </picture>
       </div>
     </div>
 
@@ -668,7 +673,7 @@
       <article class="app-card" data-tilt data-reveal>
         <div class="app-icon app-icon-fo">
           <span class="app-icon-inner" aria-hidden="true">Σ</span>
-          <img class="app-icon-img" width="56" height="56"src="assets/brands/formulae.png" alt="" loading="lazy" decoding="async" />
+          <img class="app-icon-img" width="56" height="56" src="assets/brands/formulae.webp" alt="" loading="lazy" decoding="async" />
         </div>
         <div class="app-body">
           <h4>Formulae Pro &amp; Community <span class="app-status app-status-live" data-i18n="cap.status.live">Live</span></h4>
@@ -997,7 +1002,7 @@
       <div class="stack-col" data-reveal>
         <h3 class="stack-col-title"><span class="stack-col-num">05</span> <span data-i18n="stack.col5">Tools &amp; Environment</span></h3>
         <ul class="stack-list">
-          <li><img class="stack-logo" src="assets/logos/linux.svg" width="18" height="18" alt="" loading="lazy" decoding="async" /><span>Linux (Debian, Ubuntu, Kali) · macOS</span><span class="stack-level" data-lv="core" data-i18n="lv.core">Core</span><span class="stack-tip" role="tooltip"><strong>Environment</strong>Debian/Ubuntu en VPS Capdesis, <b>Kali</b> para pentesting, macOS como daily driver.</span>
+          <li><img class="stack-logo" src="assets/logos/linux.webp" width="18" height="18" alt="" loading="lazy" decoding="async" /><span>Linux (Debian, Ubuntu, Kali) · macOS</span><span class="stack-level" data-lv="core" data-i18n="lv.core">Core</span><span class="stack-tip" role="tooltip"><strong>Environment</strong>Debian/Ubuntu en VPS Capdesis, <b>Kali</b> para pentesting, macOS como daily driver.</span>
           <li><img class="stack-logo" src="assets/logos/neovim.svg" width="18" height="18" alt="" loading="lazy" decoding="async" /><span>Neovim · Cursor · VS Code</span><span class="stack-level" data-lv="daily" data-i18n="lv.daily">Daily</span><span class="stack-tip" role="tooltip"><strong>Editors</strong>Neovim para SSH + edits rápidos, Cursor para code review con AI, VS Code cuando necesito extensiones específicas.</span>
           <li><img class="stack-logo" src="assets/logos/androidstudio.svg" width="18" height="18" alt="" loading="lazy" decoding="async" /><span>Android Studio · JetBrains · Xcode</span><span class="stack-level" data-lv="core" data-i18n="lv.core">Core</span><span class="stack-tip" role="tooltip"><strong>IDEs</strong>Android Studio + IntelliJ + GoLand + DataGrip. Xcode para iOS nativo.</span>
           <li><span class="stack-logo-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/></svg></span><span>Claude · Cursor · Copilot (AI pair)</span><span class="stack-level" data-lv="daily" data-i18n="lv.daily">Daily</span><span class="stack-tip" role="tooltip"><strong>AI pair</strong>Claude para pairing en problemas complejos, Cursor para flow de código, Copilot para completar patrones.</span>
@@ -1260,7 +1265,7 @@
       </div>
 
       <div class="tech-chip">
-        <img src="assets/logos/linux.svg" alt="Linux" width="32" height="32" loading="lazy" decoding="async" />
+        <img src="assets/logos/linux.webp" alt="Linux" width="32" height="32" loading="lazy" decoding="async" />
         <span class="tech-chip-name">Linux</span>
         <button class="tech-chip-focus" aria-label="Linux details" tabindex="0"></button>
         <div class="tech-tip" role="tooltip" data-i18n="tech.linux"><strong>Servers · Daily driver</strong>Arch on the laptop, Ubuntu on Capdesis VPS. Tailscale mesh ties them together. Nothing esoteric, just the distro where the manpages always tell the truth.</div>
