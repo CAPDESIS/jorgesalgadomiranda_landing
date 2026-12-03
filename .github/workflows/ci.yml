@@ -25,10 +25,33 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Activate and verify preloaded Bun
+        id: bun
+        run: |
+          set -euo pipefail
+          bun_bin="$(command -v bun || true)"
+          if [[ -z "$bun_bin" && -n "${RUNNER_TOOL_CACHE:-}" ]]; then
+            for candidate in "$RUNNER_TOOL_CACHE"/bun/*/bin/bun; do
+              [[ -x "$candidate" ]] && bun_bin="$candidate"
+            done
+          fi
+          if [[ -z "$bun_bin" && -x "${HOME}/.bun/bin/bun" ]]; then
+            bun_bin="${HOME}/.bun/bin/bun"
+          fi
+          if [[ -n "$bun_bin" && "$("$bun_bin" --version)" == '1.4.5' ]]; then
+            echo "Bun 1.4.5 preloaded at $bun_bin"
+            dirname "$bun_bin" >> "$GITHUB_PATH"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Bun not preloaded/version mismatch on ${RUNNER_NAME:-runner}; installing via setup-bun"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Set up Bun (fallback)
+        if: steps.bun.outputs.ready != 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.3.14
+          bun-version: '1.4.5'
+          no-cache: true
       - name: Validate static site
         run: bun run lint
       - name: Build (static validator)

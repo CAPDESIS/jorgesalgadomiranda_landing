@@ -2105,8 +2105,10 @@ body.drawer-open { overflow: hidden; }
 }
 
 /* PORTRAIT (about) */
+.about-side picture { display: contents; }
 .about-portrait {
   width: 100%;
+  height: auto;
   max-width: 420px;
   aspect-ratio: 4 / 5;
   object-fit: cover;

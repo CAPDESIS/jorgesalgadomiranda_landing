@@ -97,7 +97,7 @@
 
 # -------- Gzip / Brotli (Hostinger supports both; mod_deflate is safest) --------
 <IfModule mod_deflate.c>
-  AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml application/xml text/xml
+  AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json image/svg+xml image/x-icon application/xml text/xml
 </IfModule>
 
 # -------- Long cache for immutable assets (fonts, images) --------
@@ -123,6 +123,9 @@
   </FilesMatch>
   <FilesMatch "\.(png|jpg|jpeg|webp|svg|ico)$">
     Header set Cache-Control "public, max-age=15552000"
+  </FilesMatch>
+  <FilesMatch "\.(css|js|mjs)$">
+    Header set Cache-Control "public, max-age=604800"
   </FilesMatch>
   # HTML and XML: keep TTL short so a new deploy is visible within minutes,
   # not 24 hours. CSS/JS are versioned per deploy via ?v=SHA in the workflow
