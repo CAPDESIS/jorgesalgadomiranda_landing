@@ -7,8 +7,8 @@ on:
 
   schedule:
     # Local-first policy: run the full suite manually before merge. Remote CI
-    # remains a daily drift/coverage guard.
-    - cron: '30 11 * * *'
+    # remains a weekly Sunday drift/coverage guard.
+    - cron: '30 11 * * 0'
 
   pull_request:
     branches: [main]
