@@ -90,6 +90,12 @@ try:
 
 ## Quick start (local preview & checks)
 
+Check [AGENTS.md](AGENTS.md) for the current integration mode before opening a PR.
+In `active` mode, branch from `origin/develop`, run the relevant checks below
+and target `develop`. The batch PR to `main` runs the static site validation,
+test coverage, secret scan and release audit. Integration does not upload the
+site. Production still requires the manual deploy workflow and a verified SHA.
+
 ```bash
 git clone https://github.com/CAPDESIS/jorgesalgadomiranda_landing.git
 cd jorgesalgadomiranda_landing
