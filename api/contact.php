@@ -44,6 +44,15 @@ if (php_sapi_name() === 'cli-server'
 }
 
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+// A present-but-untrusted Origin is rejected before anything else (#101):
+// CORS headers alone never blocked delivery, only response reading, so any
+// site could send mail through this proxy. Absent Origin (non-browser
+// clients) keeps flowing through the rate-limit/Turnstile checks below.
+if ($origin !== '' && !in_array($origin, $allowed_origins, true)) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Forbidden origin']);
+    exit;
+}
 if (in_array($origin, $allowed_origins, true)) {
     header('Access-Control-Allow-Origin: ' . $origin);
     header('Vary: Origin');
