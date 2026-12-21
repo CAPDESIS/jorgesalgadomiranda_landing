@@ -365,6 +365,49 @@ check('contact endpoint 200', $status === 200, 'status=' . $status . ' body=' . 
 check('contact endpoint success', is_array($decoded) && ($decoded['success'] ?? false) === true);
 check('contact endpoint provider resend', is_array($decoded) && ($decoded['provider'] ?? '') === 'resend');
 
+// --- Origin allowlist (#101): a foreign Origin must never reach the mail transport ---
+$ch = curl_init('http://127.0.0.1:' . $port . '/api/contact.php');
+curl_setopt_array($ch, [
+    CURLOPT_POST => true,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HTTPHEADER => ['Accept: application/json', 'Origin: https://evil.example'],
+    CURLOPT_POSTFIELDS => $payload,
+    CURLOPT_TIMEOUT => 10,
+]);
+$foreignBody = curl_exec($ch);
+$foreignStatus = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+unset($ch);
+$foreignJson = is_string($foreignBody) ? json_decode($foreignBody, true) : null;
+check('foreign origin: 403', $foreignStatus === 403, 'status=' . $foreignStatus . ' body=' . substr((string) $foreignBody, 0, 200));
+check('foreign origin: not success', is_array($foreignJson) && ($foreignJson['success'] ?? true) === false);
+
+$ch = curl_init('http://127.0.0.1:' . $port . '/api/contact.php');
+curl_setopt_array($ch, [
+    CURLOPT_POST => true,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HTTPHEADER => ['Accept: application/json', 'Origin: https://jorgesalgadomiranda.com'],
+    CURLOPT_POSTFIELDS => $payload,
+    CURLOPT_TIMEOUT => 10,
+]);
+$ownBody = curl_exec($ch);
+$ownStatus = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+unset($ch);
+$ownJson = is_string($ownBody) ? json_decode($ownBody, true) : null;
+check('own origin: 200', $ownStatus === 200, 'status=' . $ownStatus . ' body=' . substr((string) $ownBody, 0, 200));
+check('own origin: success', is_array($ownJson) && ($ownJson['success'] ?? false) === true);
+
+$ch = curl_init('http://127.0.0.1:' . $port . '/api/contact.php');
+curl_setopt_array($ch, [
+    CURLOPT_CUSTOMREQUEST => 'OPTIONS',
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HTTPHEADER => ['Origin: https://evil.example', 'Access-Control-Request-Method: POST'],
+    CURLOPT_TIMEOUT => 10,
+]);
+curl_exec($ch);
+$foreignPreflight = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+unset($ch);
+check('foreign preflight: 403', $foreignPreflight === 403, 'status=' . $foreignPreflight);
+
 // honeypot
 $ch = curl_init('http://127.0.0.1:' . $port . '/api/contact.php');
 curl_setopt_array($ch, [
