@@ -33,6 +33,8 @@ not Web3Forms.
 | `RESEND_FROM` | optional | Defaults to `Jorge Salgado Miranda <noreply@jorgesalgadomiranda.com>` if `RESEND_API_KEY` is set. |
 | `RESEND_TO` | optional | Defaults to `jorgesalgadomiranda@protonmail.com`. |
 | `RESEND_REPLY_TO` | optional | Reply-To defaults to the visitor email, or falls back to `RESEND_REPLY_TO` if configured. |
+| `TURNSTILE_SECRET_KEY` | optional | Server-side Turnstile secret written to `api/secrets.php` by `scripts/write-contact-secrets.py`; verification activates when set. |
+| `TURNSTILE_SITE_KEY` | optional | Public site key injected into the `jsm-turnstile-site-key` meta tag in `index.html` at deploy. |
 
 HTML placeholders (`YOUR_*`) are replaced at deploy for analytics only.
 Resend credentials are written to `api/secrets.php` by `scripts/write-contact-secrets.py`, never into HTML.
@@ -63,7 +65,7 @@ Placeholders in `index.html` (`YOUR_UMAMI_WEBSITE_ID`, `YOUR_CF_BEACON_TOKEN`,
 
 ### RESEND_API_KEY / RESEND_FROM / RESEND_TO / RESEND_REPLY_TO
 
-See [`RESEND_SETUP.md`](./RESEND_SETUP.md). Deploy generates `api/secrets.php` via `scripts/write-contact-secrets.py` when `RESEND_API_KEY` is non-empty.
+See [`RESEND_SETUP.md`](./RESEND_SETUP.md). Deploy generates `api/secrets.php` via `scripts/write-contact-secrets.py` when `RESEND_API_KEY` or `TURNSTILE_SECRET_KEY` is non-empty. `TURNSTILE_SITE_KEY`, when configured, is injected into the `jsm-turnstile-site-key` meta tag in `index.html` by the `Inject production tokens` step (#93).
 
 ---
 

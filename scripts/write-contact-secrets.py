@@ -15,6 +15,7 @@ def main() -> None:
         "RESEND_FROM",
         "RESEND_TO",
         "RESEND_REPLY_TO",
+        "TURNSTILE_SECRET_KEY",
     ):
         val = os.environ.get(key, "").strip()
         if val:
