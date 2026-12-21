@@ -1,0 +1,12 @@
+# Excepciones fechadas al gate G2 (provider-bypass) de capdesis-ci-nodes.
+# Formato: ruta (archivo exacto), motivo, issue, caduca. Una excepcion
+# caducada o malformada hace fallar el gate. El proxy de contacto es PHP y no
+# hay eje PHP de modulos compartidos (decision CAPDESIS/capdesis-fleet-modularization#1323).
+- ruta: "api/lib/resend-mail.php"
+  motivo: "Envio de correo de contacto PHP contra api.resend.com directo; no existe modulo capdesis-email para PHP (sin eje PHP, #1323)."
+  issue: "CAPDESIS/capdesis-fleet-modularization#1360"
+  caduca: "2027-03-31"
+- ruta: "api/secrets.example.php"
+  motivo: "Plantilla de secretos: solo un comentario con la URL base de Resend; sin llamada."
+  issue: "CAPDESIS/capdesis-fleet-modularization#1360"
+  caduca: "2027-03-31"
