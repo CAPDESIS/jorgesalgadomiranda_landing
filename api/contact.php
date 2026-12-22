@@ -9,6 +9,7 @@ error_reporting(0);
 define('JSM_CONTACT_PROXY', true);
 
 require __DIR__ . '/lib/bootstrap-env.php';
+require __DIR__ . '/lib/ip-resolver.php';
 require __DIR__ . '/lib/contact-validator.php';
 require __DIR__ . '/lib/rate-limit.php';
 require __DIR__ . '/lib/turnstile.php';
@@ -44,6 +45,15 @@ if (php_sapi_name() === 'cli-server'
 }
 
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+// A present-but-untrusted Origin is rejected before anything else (#101):
+// CORS headers alone never blocked delivery, only response reading, so any
+// site could send mail through this proxy. Absent Origin (non-browser
+// clients) keeps flowing through the rate-limit/Turnstile checks below.
+if ($origin !== '' && !in_array($origin, $allowed_origins, true)) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Forbidden origin']);
+    exit;
+}
 if (in_array($origin, $allowed_origins, true)) {
     header('Access-Control-Allow-Origin: ' . $origin);
     header('Vary: Origin');
@@ -71,7 +81,10 @@ if (!empty($_POST['botcheck'])) {
 }
 
 // Per-IP throttle — public endpoint, cap delivery attempts (fail-closed).
-$client_ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+// Behind Cloudflare (humans.txt): resolve the real client IP from
+// CF-Connecting-IP only when REMOTE_ADDR is a trusted proxy (#89). Fails
+// closed to REMOTE_ADDR otherwise, so headers cannot be spoofed.
+$client_ip = jsm_resolve_client_ip();
 if (!jsm_contact_rate_limit_allow($client_ip)) {
     http_response_code(429);
     echo json_encode(['success' => false, 'message' => 'Too many requests']);
