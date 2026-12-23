@@ -18,8 +18,8 @@ const DISPOSABLE_DOMAINS = [
 
 const DISPOSABLE_DOMAIN_SET = new Set(DISPOSABLE_DOMAINS);
 
-// Conservative RFC5322-ish regex, good enough for client-side UX gating.
-const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}$/;
+// Supports apostrophes, internationalized local parts, and TLDs up to 63 chars (#106).
+const EMAIL_RE = /^(?!\.)(?!.*\.\.)[^\s@"(),:;<>[\]\\]+(?<!\.)@([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/u;
 
 // value -> { ok: true } | { ok: false, key: <i18n key> }
 function validateEmail(raw) {

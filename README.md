@@ -19,7 +19,7 @@ one is a complete launch kit with things that are rarely considered on
 other personal sites:
 
 - **Zero build step, zero JS framework.** One `index.html` (~187 KB,
-  2,983 lines) plus `assets/styles.css`, `assets/i18n.js`, small browser
+  3,073 lines) plus `assets/styles.css`, `assets/i18n.js`, small browser
   modules under `assets/js/` (some inline JS/CSS remains), and
   self-hosted woff2 fonts. No bundler, no framework, no Node server
   runtime. Ships as static files plus a lightweight PHP contact proxy
@@ -103,7 +103,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 open http://127.0.0.1:8765/
 ```
 
-Tooling in CI is pinned to **Bun 1.3.14**, **Python 3**, and **PHP 8.4+**:
+Tooling in CI is pinned to **Bun 1.4.5**, **Python 3**, and **PHP 8.4+**:
 
 ```bash
 bun install --frozen-lockfile   # install test devDependency (@happy-dom/global-registrator)
@@ -168,7 +168,7 @@ template. Credit is how this stays sustainable.
 
 ```text
 jorgesalgadomiranda_landing/
-├── index.html                           Landing page (2,983 lines; links assets/styles.css + assets/i18n.js)
+├── index.html                           Landing page (3,073 lines; links assets/styles.css + assets/i18n.js)
 ├── 404.html                             Bilingual 404 surface using site OKLCH tokens
 ├── og.html, og.png                      Source + rendered Open Graph card
 ├── favicon.ico, favicon.svg, apple-touch-icon.png  Site icons
@@ -189,7 +189,7 @@ jorgesalgadomiranda_landing/
 │   ├── Jorge_Salgado_Miranda_CV_EN.html ATS-compatible CV (EN)
 │   └── Jorge_Salgado_Miranda_CV_ES.html ATS-compatible CV (ES)
 ├── assets/
-│   ├── styles.css                       Main stylesheet (3,172 lines, OKLCH dark/light tokens)
+│   ├── styles.css                       Main stylesheet (3,174 lines, OKLCH dark/light tokens)
 │   ├── i18n.js                          ES/EN dictionaries (343 keys each)
 │   ├── js/                              Browser modules (consent, cookie-banner, email-validation, i18n-utils, welcome-modal)
 │   ├── brands/, icons/, images/, logos/ Self-hosted visual assets

@@ -10,8 +10,8 @@ Client readiness: **Ready** (codebase, static/accessibility validators, 14-file 
 
 All capabilities below are verified directly in repository source, scripts, workflows, and automated tests:
 
-- **Zero-build bilingual landing page**: `index.html` (2983 lines) + `assets/i18n.js` (731 lines, 343 ES keys and 343 EN keys in enforced parity via `scripts/validate-static-site.py`) + `assets/js/i18n-utils.js` (dynamic `{{yearsSince:YYYY}}` tenure interpolation and `localStorage` language persistence).
-- **Dual-theme OKLCH design system & WCAG AA contrast**: `assets/styles.css` (3172 lines) defines dark (`:root`) and light (`[data-theme="light"]` and `html[data-surface="aux"]`) OKLCH tokens, self-hosted `Geist`, `Geist Mono`, and `Instrument Serif` `.woff2` fonts (`fonts/`), and WCAG AA-verified `#cookie-banner-title` contrast (`oklch(0.49 0.15 210)` = `#00748f`, `4.95:1` on `--bg-elev` `#f6f5f2`, pinned in `tests/cookie-banner.test.ts`).
+- **Zero-build bilingual landing page**: `index.html` (3073 lines) + `assets/i18n.js` (731 lines, 343 ES keys and 343 EN keys in enforced parity via `scripts/validate-static-site.py`) + `assets/js/i18n-utils.js` (dynamic `{{yearsSince:YYYY}}` tenure interpolation and `localStorage` language persistence).
+- **Dual-theme OKLCH design system & WCAG AA contrast**: `assets/styles.css` (3174 lines) defines dark (`:root`) and light (`[data-theme="light"]` and `html[data-surface="aux"]`) OKLCH tokens, self-hosted `Geist`, `Geist Mono`, and `Instrument Serif` `.woff2` fonts (`fonts/`), and WCAG AA-verified `#cookie-banner-title` contrast (`oklch(0.49 0.15 210)` = `#00748f`, `4.95:1` on `--bg-elev` `#f6f5f2`, pinned in `tests/cookie-banner.test.ts`).
 - **Auxiliary & legal surfaces**: Bilingual 404 page (`404.html`), published bilingual legal documents (`legal/privacy.html`, `legal/terms.html`, `legal/cookies.html`), and canonical `.htaccess` 301 aliases (`/privacidad`, `/privacy`, `/terminos`, `/terms`, pinned in `tests/legal-aliases.test.ts` and `tests/aux-surfaces.test.ts`).
 - **ATS-compatible CVs & PDF build pipeline**: Semantic HTML CVs in English and Spanish (`cv/Jorge_Salgado_Miranda_CV_EN.html`, `cv/Jorge_Salgado_Miranda_CV_ES.html`) rendered to downloadable PDFs (`assets/cv/Jorge_Salgado_Miranda_CV_EN.pdf`, `assets/cv/Jorge_Salgado_Miranda_CV_ES.pdf`) via `scripts/build-cv-pdfs.sh`.
 - **Same-origin Resend contact proxy with anti-abuse controls**: `api/contact.php` accepts `POST` submissions from `index.html`, silently absorbs honeypot hits (`botcheck`), enforces file-backed per-IP rate limiting (`api/lib/rate-limit.php`, HTTP `429`), validates fields and blocks disposable domains (`api/lib/contact-validator.php` + client-side `assets/js/email-validation.js`), verifies Cloudflare Turnstile tokens when `TURNSTILE_SECRET_KEY` is configured (`api/lib/turnstile.php`), and sends escaped HTML lead emails exclusively through Resend (`api/lib/resend-mail.php`), failing closed (`503`) if unconfigured.
@@ -78,20 +78,20 @@ Full baseline command-level records are maintained in [`specs/001-ecosystem-doc-
 |-------|---------|--------|---------|
 | `web` | `bun run lint && bun run build` (`python3 scripts/validate-static-site.py`) | `pass` | `Static site validation OK` (canonical, hreflang, JSON-LD, 343-key ES/EN parity, `/api/contact.php` contract). |
 | `web` | `bun run check:assets && bun run test:assets` | `pass` | Local `assets/` refs verified and zero Zyro CDN hotlinks. |
-| `web` | `bun test --coverage` | `pass` | All 14 Bun test suites pass above the 85% coverage gate in `bunfig.toml`. |
+| `web` | `bun test --coverage` | `pass` | All 21 Bun test suites pass above the 85% coverage gate in `bunfig.toml`. |
 | `php` | `bun run test:contact` (`php scripts/test-contact-api.php`) | `pass` | Validator, Resend config, Turnstile, rate-limit, and HTTP contract tests pass against mocked Resend. |
 | `docs` | `manual-review` | `pass` | Cutoff 2026-11-15: reconciled `README.md`, `AGENTS.md`, `docs/DEPLOY.md`, `docs/GITHUB_SECRETS.md`, `docs/MANUAL_SETUP.md`, `docs/RESEND_SETUP.md`, `docs/TECHNOLOGIES.md`, `docs/ARCHITECTURE.md`; verified zero em/en dashes. |
 
 ## Open Decisions and External State
 
 - Production GitHub Actions secret population (`RESEND_*`, `TURNSTILE_SECRET_KEY`, `UMAMI_WEBSITE_ID`, `CF_BEACON_TOKEN`, `PUBLIC_POSTHOG_KEY`) and Cloudflare zone cache/bot rules exist outside git and require live operator verification.
-- Issue `CAPDESIS/jorgesalgadomiranda_landing#62` tracks an open product decision regarding the 12-second consultation modal trigger (`WELCOME_SHOW_DELAY_MS = 12000` in source vs scroll/exit-intent or removal).
+- Issue `CAPDESIS/jorgesalgadomiranda_landing#62` (12-second consultation modal trigger, `WELCOME_SHOW_DELAY_MS = 12000`) is **closed** on GitHub.
 
 ## Known Limits and Risks
 
 - **Shared-hosting rollback model**: Hostinger FTPS has no atomic symlink switch; rollback is executed by running `deploy.yml` (or `scripts/deploy.sh`) with the prior known-good `release_sha` recorded in `version.json`.
 - **Cloudflare Bot Fight Mode vs CLI probes**: Cloudflare challenges plain `curl` HTML/XML fetches from datacenter IPs (`403`); post-deploy checks therefore rely on static asset probes and authenticated FTPS origin reads when edge challenges trigger.
-- **Consultation modal UX trade-off (`#62`)**: Auto-opening the free-review modal after 12 seconds is intentional lead-gen behavior today (`assets/js/welcome-modal.js`), pending product-owner review in `#62`.
+- **Consultation modal UX trade-off (`#62`, closed)**: Auto-opening the free-review modal after 12 seconds is the current behavior in `assets/js/welcome-modal.js`.
 
 ## Client Readiness
 
@@ -101,8 +101,7 @@ The static frontend, WCAG AA contrast tokens, bilingual dictionary parity, same-
 
 ## Next Steps
 
-1. Decide on the consultation welcome-modal trigger UX tracked in `CAPDESIS/jorgesalgadomiranda_landing#62` (keep 12s timer, switch to scroll/exit-intent, or remove auto-open).
-2. Optionally add the Cloudflare Cache Rule for versioned `*.css?*` and `*.js?*` assets (`docs/TICKETS.md` `T-104`) in the Cloudflare dashboard.
+1. Optionally add the Cloudflare Cache Rule for versioned `*.css?*` and `*.js?*` assets (`docs/TICKETS.md` `T-104`) in the Cloudflare dashboard.
 
 ## Documentation Map
 

@@ -34,16 +34,17 @@ type Deferred = {
   promise: Promise<Response>;
   resolve: (res: Response) => void;
   reject: (err: unknown) => void;
+  init?: RequestInit;
 };
 
-function deferred(): Deferred {
+function deferred(init?: RequestInit): Deferred {
   let resolve!: (res: Response) => void;
   let reject!: (err: unknown) => void;
   const promise = new Promise<Response>((res, rej) => {
     resolve = res;
     reject = rej;
   });
-  return { promise, resolve, reject };
+  return { promise, resolve, reject, init };
 }
 
 function okResponse(): Response {
@@ -80,8 +81,8 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
   fetchCalls = [];
-  (globalThis as any).fetch = (..._args: unknown[]) => {
-    const d = deferred();
+  (globalThis as any).fetch = (_url: unknown, init?: RequestInit) => {
+    const d = deferred(init);
     fetchCalls.push(d);
     return d.promise;
   };
@@ -182,5 +183,159 @@ describe('contact form in-flight guard (index.html)', () => {
     fetchCalls[0].resolve(okResponse());
     await flush();
     await flush();
+  });
+
+  test('form markup declares method="POST" and action="/api/contact.php" (#111)', () => {
+    const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
+    const tagMatch = html.match(/<form[^>]*id="contact-form"[^>]*>/);
+    expect(tagMatch).not.toBeNull();
+    expect(tagMatch![0]).toMatch(/\bmethod="POST"/i);
+    expect(tagMatch![0]).toContain('action="/api/contact.php"');
+  });
+
+  test('empty or short name blocks fetch and sets form.err.name (#111)', async () => {
+    const prevI18n = (window as any).__I18N__;
+    const prevLang = document.documentElement.dataset.lang;
+    document.documentElement.dataset.lang = 'es';
+    (window as any).__I18N__ = {
+      es: {
+        'form.err.name': 'Ingresa tu nombre (de 2 a 80 caracteres).',
+      },
+    };
+    try {
+      const form = mountFormAndController();
+      (form.querySelector('#cf-name') as HTMLInputElement).value = 'A';
+
+      submit(form);
+      await flush();
+      expect(fetchCalls.length).toBe(0);
+      const status = form.querySelector('#cf-status') as HTMLElement;
+      expect(status.dataset.state).toBe('error');
+      expect(status.textContent).toBe('Ingresa tu nombre (de 2 a 80 caracteres).');
+    } finally {
+      (window as any).__I18N__ = prevI18n;
+      if (prevLang === undefined) delete document.documentElement.dataset.lang;
+      else document.documentElement.dataset.lang = prevLang;
+    }
+  });
+
+  test('maps 429 and 400 validation responses to specific error keys (#111)', async () => {
+    const prevI18n = (window as any).__I18N__;
+    const prevLang = document.documentElement.dataset.lang;
+    document.documentElement.dataset.lang = 'es';
+    (window as any).__I18N__ = {
+      es: {
+        'form.err.name': 'Ingresa tu nombre (de 2 a 80 caracteres).',
+        'form.err.ratelimit': 'Demasiados intentos por ahora. Espera un minuto e intenta de nuevo.',
+        'form.err.validation': 'Revisa tus datos e intenta de nuevo.',
+      },
+    };
+    try {
+      const form = mountFormAndController();
+      const status = form.querySelector('#cf-status') as HTMLElement;
+
+      submit(form);
+      await flush();
+      fetchCalls[0].resolve(new Response(JSON.stringify({ success: false, message: 'Too many requests' }), { status: 429 }));
+      await flush();
+      await flush();
+      expect(status.textContent).toBe('Demasiados intentos por ahora. Espera un minuto e intenta de nuevo.');
+
+      submit(form);
+      await flush();
+      fetchCalls[1].resolve(new Response(JSON.stringify({ success: false, message: 'Invalid name' }), { status: 400 }));
+      await flush();
+      await flush();
+      expect(status.textContent).toBe('Ingresa tu nombre (de 2 a 80 caracteres).');
+
+      submit(form);
+      await flush();
+      fetchCalls[2].resolve(new Response(JSON.stringify({ success: false, message: 'Invalid topic' }), { status: 400 }));
+      await flush();
+      await flush();
+      expect(status.textContent).toBe('Revisa tus datos e intenta de nuevo.');
+    } finally {
+      (window as any).__I18N__ = prevI18n;
+      if (prevLang === undefined) delete document.documentElement.dataset.lang;
+      else document.documentElement.dataset.lang = prevLang;
+    }
+  });
+
+  test('turnstileToken resets widget on retry and settles on error-callback without hanging (#87)', async () => {
+    const meta = document.createElement('meta');
+    meta.name = 'jsm-turnstile-site-key';
+    meta.content = 'site_key_test';
+    document.head.appendChild(meta);
+
+    const prevTurnstile = (window as any).turnstile;
+    let renderCalls = 0;
+    let executeCalls = 0;
+    let resetCalls = 0;
+    let callbacks: any = null;
+    const tokens = ['tok_1', 'tok_2'];
+    (window as any).turnstile = {
+      render(_sel: string, opts: any) {
+        renderCalls += 1;
+        callbacks = opts;
+        return 'widget_1';
+      },
+      reset(_id: string) {
+        resetCalls += 1;
+      },
+      execute(_id: string) {
+        executeCalls += 1;
+        if (executeCalls <= 2) {
+          callbacks.callback(tokens[executeCalls - 1]);
+        } else {
+          callbacks['error-callback']();
+        }
+      },
+    };
+
+    try {
+      const form = mountFormAndController();
+      const btn = form.querySelector('#cf-submit') as HTMLButtonElement;
+
+      // 1st submit: gets tok_1, fails 503, button re-enables.
+      submit(form);
+      await flush();
+      await flush();
+      expect(fetchCalls.length).toBe(1);
+      expect(renderCalls).toBe(1);
+      expect(resetCalls).toBe(0);
+      expect((fetchCalls[0].init?.body as FormData).get('cf-turnstile-response')).toBe('tok_1');
+      fetchCalls[0].resolve(new Response(JSON.stringify({ success: false }), { status: 503 }));
+      await flush();
+      await flush();
+      expect(btn.disabled).toBe(false);
+
+      // 2nd submit: resets existing widget, gets fresh tok_2, succeeds 200, never hangs!
+      submit(form);
+      await flush();
+      await flush();
+      expect(fetchCalls.length).toBe(2);
+      expect(renderCalls).toBe(1);
+      expect(resetCalls).toBe(1);
+      expect((fetchCalls[1].init?.body as FormData).get('cf-turnstile-response')).toBe('tok_2');
+      fetchCalls[1].resolve(new Response(JSON.stringify({ success: true }), { status: 200 }));
+      await flush();
+      await flush();
+      expect(btn.disabled).toBe(false);
+
+      // 3rd submit: refill after HTTP 200 reset; error-callback clears widget id and settles without locking button.
+      fillValidFields(form);
+      submit(form);
+      await flush();
+      await flush();
+      expect(fetchCalls.length).toBe(3);
+      expect((fetchCalls[2].init?.body as FormData).get('cf-turnstile-response')).toBeNull();
+      fetchCalls[2].resolve(new Response(JSON.stringify({ success: false }), { status: 403 }));
+      await flush();
+      await flush();
+      expect(btn.disabled).toBe(false);
+    } finally {
+      meta.remove();
+      (window as any).turnstile = prevTurnstile;
+    }
   });
 });

@@ -60,7 +60,7 @@ describe('contact proxy and analytics contract', () => {
     const proxy = read('api/contact.php');
     expect(proxy).toContain("require __DIR__ . '/lib/turnstile.php'");
     expect(proxy).toContain('jsm_turnstile_should_enforce()');
-    expect(proxy).toContain('jsm_turnstile_verify(');
+    expect(proxy).toContain('jsm_turnstile_verify_result(');
     expect(read('api/secrets.example.php')).toContain('TURNSTILE_SECRET_KEY');
   });
 
@@ -160,31 +160,49 @@ describe('fleet runner policy for a public repository', () => {
     }
   });
 
-  test('every self-hosted label set in this repo names a runner that exists', () => {
-    // A label set is only schedulable if ONE online runner carries EVERY
-    // label. These are the label sets of the runners in group public-builds,
-    // the only group that accepts this public repository.
+  test('every workflow declares runs-on, explicit permissions, and SHA-pinned external actions (#96)', () => {
+    const files = readdirSync(join(ROOT, dir)).filter((n) => n.endsWith('.yml') || n.endsWith('.yaml'));
+    expect(files.length).toBeGreaterThan(0);
+
+    let checkedWorkflows = 0;
+    let checkedActions = 0;
+    const shaPin = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*@[0-9a-f]{40}$/;
+
+    for (const file of files) {
+      const src = read(join(dir, file));
+      const lines = runsOnLines(src);
+      expect(lines.length).toBeGreaterThan(0);
+      expect(/^\s*permissions\s*:/m.test(src)).toBe(true);
+      checkedWorkflows += 1;
+
+      for (const rawLine of src.split(/\r?\n/)) {
+        const stripped = rawLine.replace(/#.*$/, '');
+        const match = stripped.match(/^\s*(?:-\s*)?uses:\s*['"]?([^'"\s]+)['"]?/);
+        if (!match) continue;
+        const target = match[1];
+        if (target.startsWith('./')) continue;
+        expect(shaPin.test(target)).toBe(true);
+        checkedActions += 1;
+      }
+    }
+
+    expect(checkedWorkflows).toBeGreaterThanOrEqual(4);
+    expect(checkedActions).toBeGreaterThan(0);
+  });
+
+  test('runner label-set matcher accepts served sets and rejects missing labels (#96)', () => {
     const servedBy = [
       ['self-hosted', 'Linux', 'X64', 'deploy-only', 'public-only', 'ci-runner-node'],
       ['self-hosted', 'Linux', 'X64', 'test-light', 'public-only', 'ci-runner-node', 'capmenu-php-fast'],
     ];
-    const files = readdirSync(join(ROOT, dir)).filter((n) => n.endsWith('.yml') || n.endsWith('.yaml'));
+    const isLabelSetServed = (wanted: string[]) =>
+      wanted.length > 0 && servedBy.some((labels) => wanted.every((label) => labels.includes(label)));
 
-    for (const file of files) {
-      for (const line of runsOnLines(read(join(dir, file)))) {
-        if (!line.includes('self-hosted')) continue;
-        const wanted = (line.match(/\[([^\]]*)\]/)?.[1] ?? '')
-          .split(',')
-          .map((label) => label.trim().replace(/^['"]|['"]$/g, ''))
-          .filter(Boolean);
-        expect(wanted.length).toBeGreaterThan(0);
-        const served = servedBy.some((labels) => wanted.every((label) => labels.includes(label)));
-        if (!served) {
-          throw new Error(`${file}: no runner carries every label of [${wanted.join(', ')}]`);
-        }
-        expect(served).toBe(true);
-      }
-    }
+    expect(isLabelSetServed(['self-hosted', 'Linux', 'X64', 'deploy-only', 'public-only'])).toBe(true);
+    expect(isLabelSetServed(['self-hosted', 'Linux', 'X64', 'test-light', 'public-only'])).toBe(true);
+    expect(isLabelSetServed(['self-hosted', 'Linux', 'X64', 'nonexistent-class'])).toBe(false);
+    expect(isLabelSetServed(['self-hosted', 'macOS'])).toBe(false);
+    expect(isLabelSetServed([])).toBe(false);
   });
 
   test('CI workflows use GitHub hosted runners, which is the public repo policy', () => {

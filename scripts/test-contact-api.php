@@ -11,6 +11,7 @@ define('JSM_CONTACT_PROXY', true);
 $root = dirname(__DIR__);
 require $root . '/api/lib/bootstrap-env.php';
 require $root . '/api/lib/contact-validator.php';
+require $root . '/api/lib/rate-limit.php';
 require $root . '/api/lib/resend-mail.php';
 
 $failures = 0;
@@ -230,6 +231,87 @@ check('bad topic rejected', jsm_validate_contact_fields([
     'topic' => 'hacking',
     'message' => 'This message is long enough for validation.',
 ]) === 'Invalid topic');
+
+// Non-scalar / array inputs must fail validation without PHP warnings (#114).
+$arrayWarnings = [];
+set_error_handler(static function (int $errno, string $errstr) use (&$arrayWarnings): bool {
+    $arrayWarnings[] = $errstr;
+    return true;
+});
+$arrayResultName = jsm_validate_contact_fields([
+    'name' => ['Alice'],
+    'email' => 'jorge@example.com',
+    'topic' => 'other',
+    'message' => 'This message is long enough for validation.',
+]);
+$arrayResultCompany = jsm_validate_contact_fields([
+    'name' => 'Jorge Salgado',
+    'email' => 'jorge@example.com',
+    'company' => ['Capdesis'],
+    'topic' => 'other',
+    'message' => 'This message is long enough for validation.',
+]);
+$arrayResultEmail = jsm_validate_contact_fields([
+    'name' => 'Jorge Salgado',
+    'email' => ['jorge@example.com'],
+    'topic' => 'other',
+    'message' => 'This message is long enough for validation.',
+]);
+$arrayResultTopic = jsm_validate_contact_fields([
+    'name' => 'Jorge Salgado',
+    'email' => 'jorge@example.com',
+    'topic' => ['other'],
+    'message' => 'This message is long enough for validation.',
+]);
+$arrayResultMessage = jsm_validate_contact_fields([
+    'name' => 'Jorge Salgado',
+    'email' => 'jorge@example.com',
+    'topic' => 'other',
+    'message' => ['This message is long enough for validation.'],
+]);
+restore_error_handler();
+check('array fields rejected cleanly without warnings', $arrayWarnings === []
+    && $arrayResultName === 'Invalid name'
+    && $arrayResultCompany === 'Invalid company'
+    && $arrayResultEmail === 'Invalid email'
+    && $arrayResultTopic === 'Invalid topic'
+    && $arrayResultMessage === 'Invalid message',
+    implode('; ', $arrayWarnings));
+
+// UTF-8 character lengths and international/dotted names (#105).
+$validBase = [
+    'name' => 'Jorge Salgado',
+    'email' => 'jorge@example.com',
+    'company' => 'Capdesis',
+    'topic' => 'architecture',
+    'message' => 'This message is long enough for validation.',
+];
+check('accepts 41-char accented name (82 bytes)', jsm_validate_contact_fields(array_merge($validBase, ['name' => str_repeat('á', 41)])) === true);
+check('accepts CJK name', jsm_validate_contact_fields(array_merge($validBase, ['name' => '山田太郎'])) === true);
+check('accepts dotted name', jsm_validate_contact_fields(array_merge($validBase, ['name' => 'J. R. Smith'])) === true);
+check('accepts 61-char accented company (122 bytes)', jsm_validate_contact_fields(array_merge($validBase, ['company' => str_repeat('é', 61)])) === true);
+check('accepts 1001-char accented message (2002 bytes)', jsm_validate_contact_fields(array_merge($validBase, ['message' => str_repeat('á', 1001)])) === true);
+check('accepts 2000-char accented message', jsm_validate_contact_fields(array_merge($validBase, ['message' => str_repeat('á', 2000)])) === true);
+check('rejects 81-char accented name', jsm_validate_contact_fields(array_merge($validBase, ['name' => str_repeat('á', 81)])) === 'Invalid name');
+check('rejects 121-char accented company', jsm_validate_contact_fields(array_merge($validBase, ['company' => str_repeat('é', 121)])) === 'Invalid company');
+check('rejects 2001-char accented message', jsm_validate_contact_fields(array_merge($validBase, ['message' => str_repeat('á', 2001)])) === 'Invalid message');
+check('rejects numeric name', jsm_validate_contact_fields(array_merge($validBase, ['name' => '12345'])) === 'Invalid name');
+check('rejects script tag in name', jsm_validate_contact_fields(array_merge($validBase, ['name' => '<script>alert(1)</script>'])) === 'Invalid name');
+check('rejects invalid UTF-8 in message', jsm_validate_contact_fields(array_merge($validBase, ['message' => "hello world \x80\xff valid"])) === 'Invalid message');
+
+// Rate-limit GC removes expired .lock files while preserving fresh ones (#115).
+$gcDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'jsm-rl-gc-test-' . bin2hex(random_bytes(6));
+mkdir($gcDir, 0700, true);
+register_shutdown_function('jsm_test_remove_tree', $gcDir);
+$now = time();
+$expiredLock = $gcDir . DIRECTORY_SEPARATOR . '198.51.100.1.lock';
+$freshLock = $gcDir . DIRECTORY_SEPARATOR . '198.51.100.2.lock';
+file_put_contents($expiredLock, (string) ($now - 7200) . "\n");
+file_put_contents($freshLock, (string) $now . "\n");
+touch($expiredLock, $now - 7200);
+touch($freshLock, $now);
+$removed = jsm_contact_rate_limit_gc($gcDir, 3600, $now);
+check('rate-limit gc removes expired locks only', $removed === 1 && !file_exists($expiredLock) && file_exists($freshLock));
 
 // --- Resend config ---
 putenv('RESEND_API_KEY');
@@ -518,6 +600,294 @@ $smtpOnlyJson = json_decode($smtpOnly['body'], true);
 check('smtp only: generic message', is_array($smtpOnlyJson)
     && ($smtpOnlyJson['message'] ?? '') === 'Contact service unavailable');
 check('smtp only: error logged', strpos($smtpOnly['log'], '[jsm-contact]') !== false, substr($smtpOnly['log'], 0, 200));
+
+// --- Turnstile CORS header, cURL under allow_url_fopen=0, and 503 vs 403 (#113) ---
+$corsCh = curl_init('http://127.0.0.1:' . $port . '/api/contact.php');
+curl_setopt_array($corsCh, [
+    CURLOPT_CUSTOMREQUEST => 'OPTIONS',
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HEADER => true,
+    CURLOPT_HTTPHEADER => ['Origin: https://jorgesalgadomiranda.com', 'Access-Control-Request-Method: POST'],
+    CURLOPT_TIMEOUT => 10,
+]);
+$corsRaw = (string) curl_exec($corsCh);
+$corsStatus = (int) curl_getinfo($corsCh, CURLINFO_RESPONSE_CODE);
+unset($corsCh);
+check('preflight 204 allows X-Turnstile-Token', $corsStatus === 204 && stripos($corsRaw, 'X-Turnstile-Token') !== false, substr($corsRaw, 0, 300));
+
+$tsMockScript = $contactTmp . DIRECTORY_SEPARATOR . 'turnstile_mock.php';
+file_put_contents($tsMockScript, <<<'PHP'
+<?php
+$mode = getenv('TS_MOCK_MODE') ?: 'ok';
+header('Content-Type: application/json');
+if ($mode === '500') {
+    http_response_code(500);
+    echo json_encode(['success' => false]);
+    exit;
+}
+if ($mode === 'reject') {
+    http_response_code(200);
+    echo json_encode(['success' => false, 'error-codes' => ['invalid-input-response']]);
+    exit;
+}
+http_response_code(200);
+echo json_encode(['success' => true]);
+PHP
+);
+jsm_test_track_cleanup_file($tsMockScript);
+
+$baseTsEnv = [
+    'PATH' => getenv('PATH') ?: '/usr/bin',
+    'RESEND_API_KEY' => 're_test_key',
+    'RESEND_FROM' => 'Jorge <noreply@jorgesalgadomiranda.com>',
+    'RESEND_TO' => 'jorgesalgadomiranda@protonmail.com',
+    'RESEND_API_BASE' => 'http://127.0.0.1:' . $mockPort,
+    'TURNSTILE_SECRET_KEY' => 'ts_test_secret',
+];
+$tsPayload = $contactPayload . '&cf-turnstile-response=test-token';
+
+$newTsTmp = static function (): string {
+    $d = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'jsm-ts-test-' . bin2hex(random_bytes(6));
+    mkdir($d, 0700, true);
+    register_shutdown_function('jsm_test_remove_tree', $d);
+    return $d;
+};
+
+// Turnstile succeeds via cURL even with allow_url_fopen=0.
+$tsOkServer = jsm_test_start_php_server([$tsMockScript], $root, ['TS_MOCK_MODE' => 'ok']);
+$tsAppServer = jsm_test_start_php_server(['-d', 'allow_url_fopen=0', '-t', $root], $root, array_merge($baseTsEnv, [
+    'TMPDIR' => $newTsTmp(),
+    'TURNSTILE_VERIFY_URL' => 'http://127.0.0.1:' . $tsOkServer['port'] . '/siteverify',
+]));
+$ch = curl_init('http://127.0.0.1:' . $tsAppServer['port'] . '/api/contact.php');
+curl_setopt_array($ch, [
+    CURLOPT_POST => true,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HTTPHEADER => ['Accept: application/json'],
+    CURLOPT_POSTFIELDS => $tsPayload,
+    CURLOPT_TIMEOUT => 10,
+]);
+$tsOkBody = (string) curl_exec($ch);
+$tsOkStatus = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+unset($ch);
+jsm_test_stop_process($tsAppServer['process']);
+jsm_test_stop_process($tsOkServer['process']);
+check('turnstile cURL succeeds with allow_url_fopen=0', $tsOkStatus === 200, 'status=' . $tsOkStatus . ' body=' . substr($tsOkBody, 0, 200));
+
+// Turnstile transport/500 failure answers 503 (never 403).
+$ts500Server = jsm_test_start_php_server([$tsMockScript], $root, ['TS_MOCK_MODE' => '500']);
+$ts500Res = jsm_test_post_contact($root, $newTsTmp(), array_merge($baseTsEnv, [
+    'TURNSTILE_VERIFY_URL' => 'http://127.0.0.1:' . $ts500Server['port'] . '/siteverify',
+]), $tsPayload);
+jsm_test_stop_process($ts500Server['process']);
+check('turnstile 500 returns 503', $ts500Res['status'] === 503, 'status=' . $ts500Res['status'] . ' body=' . substr($ts500Res['body'], 0, 200));
+
+$tsDownRes = jsm_test_post_contact($root, $newTsTmp(), array_merge($baseTsEnv, [
+    'TURNSTILE_VERIFY_URL' => 'http://127.0.0.1:1/siteverify',
+]), $tsPayload);
+check('turnstile unreachable returns 503', $tsDownRes['status'] === 503, 'status=' . $tsDownRes['status'] . ' body=' . substr($tsDownRes['body'], 0, 200));
+
+// Turnstile explicit rejection {"success":false} still answers 403.
+$tsRejServer = jsm_test_start_php_server([$tsMockScript], $root, ['TS_MOCK_MODE' => 'reject']);
+$tsRejRes = jsm_test_post_contact($root, $newTsTmp(), array_merge($baseTsEnv, [
+    'TURNSTILE_VERIFY_URL' => 'http://127.0.0.1:' . $tsRejServer['port'] . '/siteverify',
+]), $tsPayload);
+jsm_test_stop_process($tsRejServer['process']);
+check('turnstile rejection returns 403', $tsRejRes['status'] === 403, 'status=' . $tsRejRes['status'] . ' body=' . substr($tsRejRes['body'], 0, 200));
+
+// --- #91: $_SERVER-only env resolution for jsm_env and turnstile ---
+putenv('JSM_ONLY_SERVER_TEST');
+unset($_ENV['JSM_ONLY_SERVER_TEST']);
+$_SERVER['JSM_ONLY_SERVER_TEST'] = '  from-server  ';
+check('jsm_env falls back to $_SERVER', jsm_env('JSM_ONLY_SERVER_TEST') === 'from-server');
+unset($_SERVER['JSM_ONLY_SERVER_TEST']);
+
+require_once $root . '/api/lib/turnstile.php';
+putenv('TURNSTILE_SECRET_KEY');
+unset($_ENV['TURNSTILE_SECRET_KEY']);
+$_SERVER['TURNSTILE_SECRET_KEY'] = 'ts_server_only_secret';
+check('turnstile enforces when secret is only in $_SERVER', jsm_turnstile_should_enforce() === true);
+unset($_SERVER['TURNSTILE_SECRET_KEY']);
+check('turnstile does not enforce when secret absent everywhere', jsm_turnstile_should_enforce() === false);
+
+// --- #94: disposable email rejection ---
+$dispRes = jsm_validate_contact_fields(array_merge($validBase, ['email' => 'bot@mailinator.com']));
+check('validator rejects disposable domain', $dispRes === 'Disposable email domains are not allowed', var_export($dispRes, true));
+$dispHttp = jsm_test_post_contact($root, $newTsTmp(), $env, http_build_query(array_merge($validBase, ['email' => 'bot@yopmail.com'])));
+check('endpoint rejects disposable domain with 400', $dispHttp['status'] === 400, 'status=' . $dispHttp['status'] . ' body=' . substr($dispHttp['body'], 0, 200));
+
+// --- #88: locale/source_page/subject validation + Resend hardening ---
+check('validator rejects invalid locale', jsm_validate_contact_fields(array_merge($validBase, ['locale' => 'fr'])) === 'Invalid locale');
+check('validator accepts en/es/empty locale',
+    jsm_validate_contact_fields(array_merge($validBase, ['locale' => 'es'])) === true
+    && jsm_validate_contact_fields(array_merge($validBase, ['locale' => 'en'])) === true
+    && jsm_validate_contact_fields(array_merge($validBase, ['locale' => ''])) === true);
+check('validator rejects CRLF source_page', jsm_validate_contact_fields(array_merge($validBase, ['source_page' => "/\r\nX-Injected: 1"])) === 'Invalid source_page');
+check('validator rejects non-relative source_page', jsm_validate_contact_fields(array_merge($validBase, ['source_page' => 'https://evil.example'])) === 'Invalid source_page');
+check('validator rejects oversized source_page', jsm_validate_contact_fields(array_merge($validBase, ['source_page' => '/' . str_repeat('a', 125)])) === 'Invalid source_page');
+check('validator rejects CRLF subject', jsm_validate_contact_fields(array_merge($validBase, ['subject' => "Hi\r\nBcc: victim@example.com"])) === 'Invalid subject');
+check('sanitize_header_text strips control chars and caps length',
+    jsm_sanitize_header_text("Hello\r\n\tWorld!", 20) === 'Hello World!'
+    && jsm_sanitize_header_text("Hello\r\n\tWorld\x00!", 11) === 'Hello World');
+
+// Resend hardening mock: captures headers & body, supports mode=no_id and mode=retry_503.
+$hardMockDir = sys_get_temp_dir() . '/jsm_resend_hard_' . bin2hex(random_bytes(4));
+mkdir($hardMockDir, 0700, true);
+$hardCapture = $hardMockDir . '/capture.json';
+$hardCounter = $hardMockDir . '/count.txt';
+$hardRouter = $hardMockDir . '/router.php';
+jsm_test_track_cleanup_directory($hardMockDir);
+jsm_test_track_cleanup_file($hardCapture);
+jsm_test_track_cleanup_file($hardCounter);
+jsm_test_track_cleanup_file($hardRouter);
+file_put_contents($hardRouter, <<<'PHP'
+<?php
+header('Content-Type: application/json');
+$mode = getenv('HARD_MODE') ?: 'ok';
+$capture = getenv('HARD_CAPTURE');
+$counterFile = getenv('HARD_COUNTER');
+$count = is_file($counterFile) ? (int) file_get_contents($counterFile) : 0;
+$count++;
+file_put_contents($counterFile, (string) $count);
+$payload = [
+    'method' => $_SERVER['REQUEST_METHOD'] ?? '',
+    'user_agent' => $_SERVER['HTTP_USER_AGENT'] ?? '',
+    'body' => json_decode((string) file_get_contents('php://input'), true),
+    'count' => $count,
+];
+file_put_contents($capture, json_encode($payload));
+if ($mode === 'no_id') {
+    http_response_code(200);
+    echo json_encode(['status' => 'queued']);
+    return true;
+}
+if ($mode === 'retry_503' && $count === 1) {
+    http_response_code(503);
+    echo json_encode(['error' => 'temporary']);
+    return true;
+}
+http_response_code(200);
+echo json_encode(['id' => 're_hardened_' . $count]);
+return true;
+PHP);
+
+// 1) Verify User-Agent, text alternative body, and server-derived subject (ignores spoofed subject).
+file_put_contents($hardCounter, '0');
+$hardOkServer = jsm_test_start_php_server([$hardRouter], $hardMockDir, [
+    'PATH' => getenv('PATH') ?: '/usr/bin',
+    'HARD_MODE' => 'ok',
+    'HARD_CAPTURE' => $hardCapture,
+    'HARD_COUNTER' => $hardCounter,
+]);
+$spoofHttp = jsm_test_post_contact($root, $newTsTmp(), array_merge($env, [
+    'RESEND_API_BASE' => 'http://127.0.0.1:' . $hardOkServer['port'],
+]), http_build_query(array_merge($validBase, [
+    'subject' => 'SPOOFED INVOICE',
+    'source_page' => '/?lang=es',
+    'locale' => 'es',
+])));
+jsm_test_stop_process($hardOkServer['process']);
+$captured = is_file($hardCapture) ? json_decode((string) file_get_contents($hardCapture), true) : [];
+check('endpoint succeeds with hardened resend mock', $spoofHttp['status'] === 200, 'status=' . $spoofHttp['status']);
+check('resend sends User-Agent header', is_string($captured['user_agent'] ?? null) && str_contains($captured['user_agent'], 'jsm-contact-proxy'), var_export($captured['user_agent'] ?? null, true));
+check('resend sends non-empty plain-text body', is_string($captured['body']['text'] ?? null) && str_contains($captured['body']['text'], 'Jorge Salgado'));
+check('endpoint derives subject server-side (blocks spoof)', ($captured['body']['subject'] ?? '') === 'New lead from jorgesalgadomiranda.com — architecture', var_export($captured['body']['subject'] ?? null, true));
+
+// 2) 200 without id fails closed (ok=false -> HTTP 503).
+file_put_contents($hardCounter, '0');
+$hardNoIdServer = jsm_test_start_php_server([$hardRouter], $hardMockDir, [
+    'PATH' => getenv('PATH') ?: '/usr/bin',
+    'HARD_MODE' => 'no_id',
+    'HARD_CAPTURE' => $hardCapture,
+    'HARD_COUNTER' => $hardCounter,
+]);
+$noIdHttp = jsm_test_post_contact($root, $newTsTmp(), array_merge($env, [
+    'RESEND_API_BASE' => 'http://127.0.0.1:' . $hardNoIdServer['port'],
+]), http_build_query($validBase));
+jsm_test_stop_process($hardNoIdServer['process']);
+check('200 without resend id fails closed with 503', $noIdHttp['status'] === 503, 'status=' . $noIdHttp['status']);
+
+// 3) Transient 503 retries once and succeeds on second attempt.
+file_put_contents($hardCounter, '0');
+$hardRetryServer = jsm_test_start_php_server([$hardRouter], $hardMockDir, [
+    'PATH' => getenv('PATH') ?: '/usr/bin',
+    'HARD_MODE' => 'retry_503',
+    'HARD_CAPTURE' => $hardCapture,
+    'HARD_COUNTER' => $hardCounter,
+]);
+$retryHttp = jsm_test_post_contact($root, $newTsTmp(), array_merge($env, [
+    'RESEND_API_BASE' => 'http://127.0.0.1:' . $hardRetryServer['port'],
+]), http_build_query($validBase));
+jsm_test_stop_process($hardRetryServer['process']);
+$retryCount = is_file($hardCounter) ? (int) file_get_contents($hardCounter) : 0;
+check('transient 503 retries once and succeeds', $retryHttp['status'] === 200 && $retryCount === 2, 'status=' . $retryHttp['status'] . ' count=' . $retryCount);
+
+// --- #95: HTTP method contract (405/204) and rate-limit unit + 429 burst ---
+// Run in a child PHP process so TMPDIR takes effect in sys_get_temp_dir().
+$rlUnitDir = $newTsTmp();
+$rlScript = 'define("JSM_CONTACT_PROXY", true); require ' . var_export($root . '/api/lib/rate-limit.php', true) . ';'
+    . '$r = []; for ($i = 1; $i <= 6; $i++) { $r[] = jsm_contact_rate_limit_allow("198.51.100.77", 5, 3600); }'
+    . 'echo json_encode($r);';
+$rlProc = proc_open(
+    [PHP_BINARY, '-r', $rlScript],
+    [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+    $rlPipes,
+    $root,
+    array_merge($env, ['TMPDIR' => $rlUnitDir])
+);
+fclose($rlPipes[0]);
+$rlOut = (string) stream_get_contents($rlPipes[1]);
+$rlErr = (string) stream_get_contents($rlPipes[2]);
+fclose($rlPipes[1]);
+fclose($rlPipes[2]);
+$rlCode = proc_close($rlProc);
+$unitResults = json_decode($rlOut, true);
+check('rate-limit unit allows 5 and denies 6th',
+    $rlCode === 0 && $unitResults === [true, true, true, true, true, false],
+    "code=$rlCode out=$rlOut err=$rlErr");
+
+$http95Server = jsm_test_start_php_server(['-t', $root], $root, array_merge($env, [
+    'TMPDIR' => $newTsTmp(),
+    'RESEND_API_BASE' => 'http://127.0.0.1:' . $mockServer2['port'],
+]));
+$http95Url = 'http://127.0.0.1:' . $http95Server['port'] . '/api/contact.php';
+
+$ch = curl_init($http95Url);
+curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5]);
+$getBody = (string) curl_exec($ch);
+$getStatus = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+unset($ch);
+check('GET /api/contact.php returns 405', $getStatus === 405 && str_contains($getBody, 'Method not allowed'), "status=$getStatus body=$getBody");
+
+$ch = curl_init($http95Url);
+curl_setopt_array($ch, [
+    CURLOPT_CUSTOMREQUEST => 'OPTIONS',
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_TIMEOUT => 5,
+    CURLOPT_HTTPHEADER => ['Origin: https://jorgesalgadomiranda.com'],
+]);
+curl_exec($ch);
+$optStatus = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+unset($ch);
+check('OPTIONS /api/contact.php from allowed origin returns 204', $optStatus === 204, "status=$optStatus");
+
+$burstStatuses = [];
+for ($i = 1; $i <= 6; $i++) {
+    $ch = curl_init($http95Url);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_POSTFIELDS => http_build_query($validBase),
+    ]);
+    curl_exec($ch);
+    $burstStatuses[] = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    unset($ch);
+}
+jsm_test_stop_process($http95Server['process']);
+check('burst POST returns five 200s then 429',
+    $burstStatuses === [200, 200, 200, 200, 200, 429],
+    json_encode($burstStatuses));
 
 jsm_test_cleanup();
 

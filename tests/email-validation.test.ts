@@ -27,12 +27,19 @@ describe('validateEmail', () => {
     expect(validateEmail('jorge@example.c')).toEqual({ ok: false, key: 'form.err.email' });
   });
 
-  test('rejects a TLD longer than 24 characters', () => {
-    expect(validateEmail('jorge@example.' + 'a'.repeat(25))).toEqual({ ok: false, key: 'form.err.email' });
+  test('rejects a TLD longer than 63 characters', () => {
+    expect(validateEmail('jorge@example.' + 'a'.repeat(64))).toEqual({ ok: false, key: 'form.err.email' });
   });
 
-  test('accepts the maximum 24 character TLD', () => {
-    expect(validateEmail('jorge@example.' + 'a'.repeat(24))).toEqual({ ok: true });
+  test('accepts TLDs longer than 24 characters up to 63 (#106)', () => {
+    expect(validateEmail('jorge@example.' + 'a'.repeat(25))).toEqual({ ok: true });
+    expect(validateEmail('user@example.verylongtopleveldomainname')).toEqual({ ok: true });
+    expect(validateEmail('jorge@example.' + 'a'.repeat(63))).toEqual({ ok: true });
+  });
+
+  test('accepts apostrophe and internationalized local parts (#106)', () => {
+    expect(validateEmail("o'neil@example.com")).toEqual({ ok: true });
+    expect(validateEmail('josé@example.com')).toEqual({ ok: true });
   });
 
   test('rejects an address with spaces', () => {

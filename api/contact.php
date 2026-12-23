@@ -59,7 +59,7 @@ if (in_array($origin, $allowed_origins, true)) {
     header('Vary: Origin');
 }
 header('Access-Control-Allow-Methods: POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type');
+header('Access-Control-Allow-Headers: Content-Type, X-Turnstile-Token');
 header('Access-Control-Max-Age: 86400');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -106,7 +106,12 @@ if (jsm_turnstile_should_enforce()) {
         echo json_encode(['success' => false, 'message' => 'Verification required']);
         exit;
     }
-    if (!jsm_turnstile_verify($widgetToken, $client_ip)) {
+    $verify = jsm_turnstile_verify_result($widgetToken, $client_ip);
+    if (!empty($verify['transport_error'])) {
+        error_log('[jsm-contact] turnstile verification transport error ip=' . $client_ip);
+        jsm_contact_unavailable();
+    }
+    if (empty($verify['ok'])) {
         error_log('[jsm-contact] turnstile verification failed ip=' . $client_ip);
         http_response_code(403);
         echo json_encode(['success' => false, 'message' => 'Verification failed']);
@@ -115,21 +120,24 @@ if (jsm_turnstile_should_enforce()) {
 }
 
 $fields = [
-    'name' => trim((string) $_POST['name']),
-    'email' => strtolower(trim((string) $_POST['email'])),
-    'company' => trim((string) ($_POST['company'] ?? '')),
-    'topic' => trim((string) ($_POST['topic'] ?? '')),
-    'message' => trim((string) $_POST['message']),
-    'source_page' => trim((string) ($_POST['source_page'] ?? '/')),
-    'locale' => trim((string) ($_POST['locale'] ?? 'es')),
+    'name' => is_string($_POST['name'] ?? null) ? trim($_POST['name']) : '',
+    'email' => is_string($_POST['email'] ?? null) ? strtolower(trim($_POST['email'])) : '',
+    'company' => is_string($_POST['company'] ?? null) ? trim($_POST['company']) : '',
+    'topic' => is_string($_POST['topic'] ?? null) ? trim($_POST['topic']) : '',
+    'message' => is_string($_POST['message'] ?? null) ? trim($_POST['message']) : '',
+    'source_page' => is_string($_POST['source_page'] ?? null) ? trim($_POST['source_page']) : '/',
+    'locale' => is_string($_POST['locale'] ?? null) && trim($_POST['locale']) !== '' ? trim($_POST['locale']) : 'es',
 ];
 
-$subject = trim((string) ($_POST['subject'] ?? 'New lead from jorgesalgadomiranda.com'));
+// Derive the owner inbox subject server-side so callers cannot spoof it (#88).
+$subject = 'New lead from jorgesalgadomiranda.com';
 if ($fields['topic'] !== '') {
     $subject .= ' — ' . $fields['topic'];
 }
+$subject = jsm_sanitize_header_text($subject, 140);
 
 $html = jsm_resend_contact_html($fields);
+$text = jsm_resend_contact_text($fields);
 $resendConfig = jsm_resend_config_from_env();
 
 if ($resendConfig === null) {
@@ -143,7 +151,8 @@ $result = jsm_resend_send_html(
     $inbox,
     $subject,
     $html,
-    $fields['email']
+    $fields['email'],
+    $text
 );
 
 if (!$result['ok']) {

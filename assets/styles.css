@@ -1234,17 +1234,29 @@ body.drawer-open { overflow: hidden; }
 }
 .stack-list { list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .stack-list li {
+  position: relative;
+  border-bottom: 1px dashed var(--border-soft);
+}
+.stack-row-btn {
+  width: 100%;
+  min-height: 44px;
   display: grid;
   grid-template-columns: 20px 1fr auto;
   align-items: center;
   gap: 12px;
   font-family: var(--font-mono); font-size: 13px;
   color: var(--fg);
+  background: transparent;
+  border: 0;
   padding: 10px 0;
-  border-bottom: 1px dashed var(--border-soft);
-  position: relative;
+  text-align: left;
+  cursor: pointer;
   transition: padding-left 0.25s ease, color 0.25s ease;
-  cursor: help;
+}
+.stack-row-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 .stack-logo {
   width: 18px; height: 18px;
@@ -1253,7 +1265,9 @@ body.drawer-open { overflow: hidden; }
   filter: grayscale(35%);
   transition: opacity 0.25s ease, filter 0.25s ease, transform 0.25s ease;
 }
-.stack-list li:hover .stack-logo {
+.stack-list li:hover .stack-logo,
+.stack-list li:focus-within .stack-logo,
+.stack-list li.is-open .stack-logo {
   opacity: 1;
   filter: grayscale(0%);
   transform: scale(1.08);
@@ -1265,13 +1279,16 @@ body.drawer-open { overflow: hidden; }
   color: var(--fg-muted);
   transition: color 0.25s ease, transform 0.25s ease;
 }
-.stack-list li:hover .stack-logo-mark {
+.stack-list li:hover .stack-logo-mark,
+.stack-list li:focus-within .stack-logo-mark,
+.stack-list li.is-open .stack-logo-mark {
   color: var(--accent);
   transform: scale(1.1);
 }
 .stack-logo-mark svg { width: 15px; height: 15px; }
 .stack-list li:last-child { border-bottom: none; }
-.stack-list li:hover { padding-left: 6px; color: var(--accent); }
+.stack-list li:hover .stack-row-btn,
+.stack-list li.is-open .stack-row-btn { padding-left: 6px; color: var(--accent); }
 .stack-list li .stack-tip {
   position: absolute;
   bottom: calc(100% + 6px);
@@ -1298,7 +1315,8 @@ body.drawer-open { overflow: hidden; }
   pointer-events: none;
 }
 .stack-list li:hover .stack-tip,
-.stack-list li:focus-within .stack-tip {
+.stack-list li:focus-within .stack-tip,
+.stack-list li.is-open .stack-tip {
   opacity: 1; visibility: visible; transform: translateY(0);
 }
 .stack-tip strong {
@@ -1315,7 +1333,7 @@ body.drawer-open { overflow: hidden; }
   .stack-list li .stack-tip { left: 0; right: 0; min-width: 0; max-width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .stack-list li, .stack-list li .stack-tip { transition: none; }
+  .stack-list li, .stack-row-btn, .stack-list li .stack-tip { transition: none; }
 }
 .stack-level {
   font-family: var(--font-mono);
@@ -2084,12 +2102,12 @@ body.drawer-open { overflow: hidden; }
 }
 
 /* REVEAL ANIMATION */
-[data-reveal] {
+html.js-reveal-ready [data-reveal] {
   opacity: 0;
   transform: translateY(22px);
   transition: opacity 0.8s cubic-bezier(.2, .8, .2, 1), transform 0.8s cubic-bezier(.2, .8, .2, 1);
 }
-[data-reveal].in-view {
+html.js-reveal-ready [data-reveal].in-view {
   opacity: 1;
   transform: translateY(0);
 }
@@ -2318,8 +2336,12 @@ body.drawer-open { overflow: hidden; }
 }
 .tech-chip-focus {
   position: absolute; inset: 0;
-  opacity: 0; cursor: pointer;
-  border: none; background: transparent;
+  opacity: 1; cursor: pointer;
+  border: none; border-radius: inherit; background: transparent;
+}
+.tech-chip-focus:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 .tech-chip-focus:focus-visible + .tech-tip {
   opacity: 1;
@@ -2487,7 +2509,7 @@ body.drawer-open { overflow: hidden; }
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
-  [data-reveal] { opacity: 1; transform: none; }
+  html.js-reveal-ready [data-reveal] { opacity: 1; transform: none; }
 }
 
 /* =========================================
@@ -2575,10 +2597,15 @@ body.drawer-open { overflow: hidden; }
   background-size: 16px 16px;
   cursor: pointer;
 }
+.form-field input:focus-visible,
+.form-field textarea:focus-visible,
+.form-field select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .form-field input:focus,
 .form-field textarea:focus,
 .form-field select:focus {
-  outline: none;
   border-color: var(--accent);
   background: var(--bg);
 }
@@ -2693,7 +2720,7 @@ body.drawer-open { overflow: hidden; }
    ========================================= */
 .welcome-modal {
   position: fixed; inset: 0;
-  z-index: 200;
+  z-index: 220;
   display: none;
   align-items: center; justify-content: center;
   padding: 20px;
