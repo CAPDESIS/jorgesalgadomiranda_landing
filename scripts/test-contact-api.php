@@ -601,6 +601,100 @@ check('smtp only: generic message', is_array($smtpOnlyJson)
     && ($smtpOnlyJson['message'] ?? '') === 'Contact service unavailable');
 check('smtp only: error logged', strpos($smtpOnly['log'], '[jsm-contact]') !== false, substr($smtpOnly['log'], 0, 200));
 
+// --- Turnstile CORS header, cURL under allow_url_fopen=0, and 503 vs 403 (#113) ---
+$corsCh = curl_init('http://127.0.0.1:' . $port . '/api/contact.php');
+curl_setopt_array($corsCh, [
+    CURLOPT_CUSTOMREQUEST => 'OPTIONS',
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HEADER => true,
+    CURLOPT_HTTPHEADER => ['Origin: https://jorgesalgadomiranda.com', 'Access-Control-Request-Method: POST'],
+    CURLOPT_TIMEOUT => 10,
+]);
+$corsRaw = (string) curl_exec($corsCh);
+$corsStatus = (int) curl_getinfo($corsCh, CURLINFO_RESPONSE_CODE);
+unset($corsCh);
+check('preflight 204 allows X-Turnstile-Token', $corsStatus === 204 && stripos($corsRaw, 'X-Turnstile-Token') !== false, substr($corsRaw, 0, 300));
+
+$tsMockScript = $contactTmp . DIRECTORY_SEPARATOR . 'turnstile_mock.php';
+file_put_contents($tsMockScript, <<<'PHP'
+<?php
+$mode = getenv('TS_MOCK_MODE') ?: 'ok';
+header('Content-Type: application/json');
+if ($mode === '500') {
+    http_response_code(500);
+    echo json_encode(['success' => false]);
+    exit;
+}
+if ($mode === 'reject') {
+    http_response_code(200);
+    echo json_encode(['success' => false, 'error-codes' => ['invalid-input-response']]);
+    exit;
+}
+http_response_code(200);
+echo json_encode(['success' => true]);
+PHP
+);
+jsm_test_track_cleanup_file($tsMockScript);
+
+$baseTsEnv = [
+    'PATH' => getenv('PATH') ?: '/usr/bin',
+    'RESEND_API_KEY' => 're_test_key',
+    'RESEND_FROM' => 'Jorge <noreply@jorgesalgadomiranda.com>',
+    'RESEND_TO' => 'jorgesalgadomiranda@protonmail.com',
+    'RESEND_API_BASE' => 'http://127.0.0.1:' . $mockPort,
+    'TURNSTILE_SECRET_KEY' => 'ts_test_secret',
+];
+$tsPayload = $contactPayload . '&cf-turnstile-response=test-token';
+
+$newTsTmp = static function (): string {
+    $d = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'jsm-ts-test-' . bin2hex(random_bytes(6));
+    mkdir($d, 0700, true);
+    register_shutdown_function('jsm_test_remove_tree', $d);
+    return $d;
+};
+
+// Turnstile succeeds via cURL even with allow_url_fopen=0.
+$tsOkServer = jsm_test_start_php_server([$tsMockScript], $root, ['TS_MOCK_MODE' => 'ok']);
+$tsAppServer = jsm_test_start_php_server(['-d', 'allow_url_fopen=0', '-t', $root], $root, array_merge($baseTsEnv, [
+    'TMPDIR' => $newTsTmp(),
+    'TURNSTILE_VERIFY_URL' => 'http://127.0.0.1:' . $tsOkServer['port'] . '/siteverify',
+]));
+$ch = curl_init('http://127.0.0.1:' . $tsAppServer['port'] . '/api/contact.php');
+curl_setopt_array($ch, [
+    CURLOPT_POST => true,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HTTPHEADER => ['Accept: application/json'],
+    CURLOPT_POSTFIELDS => $tsPayload,
+    CURLOPT_TIMEOUT => 10,
+]);
+$tsOkBody = (string) curl_exec($ch);
+$tsOkStatus = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+unset($ch);
+jsm_test_stop_process($tsAppServer['process']);
+jsm_test_stop_process($tsOkServer['process']);
+check('turnstile cURL succeeds with allow_url_fopen=0', $tsOkStatus === 200, 'status=' . $tsOkStatus . ' body=' . substr($tsOkBody, 0, 200));
+
+// Turnstile transport/500 failure answers 503 (never 403).
+$ts500Server = jsm_test_start_php_server([$tsMockScript], $root, ['TS_MOCK_MODE' => '500']);
+$ts500Res = jsm_test_post_contact($root, $newTsTmp(), array_merge($baseTsEnv, [
+    'TURNSTILE_VERIFY_URL' => 'http://127.0.0.1:' . $ts500Server['port'] . '/siteverify',
+]), $tsPayload);
+jsm_test_stop_process($ts500Server['process']);
+check('turnstile 500 returns 503', $ts500Res['status'] === 503, 'status=' . $ts500Res['status'] . ' body=' . substr($ts500Res['body'], 0, 200));
+
+$tsDownRes = jsm_test_post_contact($root, $newTsTmp(), array_merge($baseTsEnv, [
+    'TURNSTILE_VERIFY_URL' => 'http://127.0.0.1:1/siteverify',
+]), $tsPayload);
+check('turnstile unreachable returns 503', $tsDownRes['status'] === 503, 'status=' . $tsDownRes['status'] . ' body=' . substr($tsDownRes['body'], 0, 200));
+
+// Turnstile explicit rejection {"success":false} still answers 403.
+$tsRejServer = jsm_test_start_php_server([$tsMockScript], $root, ['TS_MOCK_MODE' => 'reject']);
+$tsRejRes = jsm_test_post_contact($root, $newTsTmp(), array_merge($baseTsEnv, [
+    'TURNSTILE_VERIFY_URL' => 'http://127.0.0.1:' . $tsRejServer['port'] . '/siteverify',
+]), $tsPayload);
+jsm_test_stop_process($tsRejServer['process']);
+check('turnstile rejection returns 403', $tsRejRes['status'] === 403, 'status=' . $tsRejRes['status'] . ' body=' . substr($tsRejRes['body'], 0, 200));
+
 jsm_test_cleanup();
 
 echo $failures === 0 ? "\nAll contact API contract tests passed.\n" : "\n{$failures} failure(s).\n";

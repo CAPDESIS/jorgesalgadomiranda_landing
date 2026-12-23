@@ -60,7 +60,7 @@ describe('contact proxy and analytics contract', () => {
     const proxy = read('api/contact.php');
     expect(proxy).toContain("require __DIR__ . '/lib/turnstile.php'");
     expect(proxy).toContain('jsm_turnstile_should_enforce()');
-    expect(proxy).toContain('jsm_turnstile_verify(');
+    expect(proxy).toContain('jsm_turnstile_verify_result(');
     expect(read('api/secrets.example.php')).toContain('TURNSTILE_SECRET_KEY');
   });
 
