@@ -44,11 +44,14 @@ Stdlib only: the deploy runs on a bare GitHub-hosted runner.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
+import posixpath
 import re
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # Mirrors the upload excludes in deploy.yml: pages there are never served.
 SKIP_DIRS = frozenset(
@@ -56,7 +59,10 @@ SKIP_DIRS = frozenset(
 )
 KEEP_DOT_DIRS = frozenset({".well-known"})
 
-STAMPED_SUFFIXES = (".css", ".js", ".mjs")
+CODE_SUFFIXES = (".css", ".js", ".mjs")
+MEDIA_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".svg", ".avif", ".ico", ".woff2", ".woff")
+STAMPED_SUFFIXES = CODE_SUFFIXES + MEDIA_SUFFIXES
+CSS_URL_RE = re.compile(r"""url\(\s*(?:"([^"]+)"|'([^']+)'|([^)'"]+))\s*\)""", re.IGNORECASE)
 OWN_ORIGINS = ("https://jorgesalgadomiranda.com/", "https://www.jorgesalgadomiranda.com/")
 SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]*:")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -137,7 +143,39 @@ class StartTags(HTMLParser):
         self.tags.append((offset, raw, attrs))
 
 
-def stamp_text(text: str, token: str) -> tuple[str, int]:
+def token_for_url(url: str, fallback_token: str, root: Path | None, owner_file: Path | None) -> str:
+    """Use content SHA-256[:7] for local images/fonts when present; release SHA[:7] otherwise."""
+    path_str = url.split("#", 1)[0].split("?", 1)[0]
+    if path_str.lower().endswith(CODE_SUFFIXES) or root is None or owner_file is None:
+        return fallback_token
+    if url.startswith(OWN_ORIGINS):
+        rel = urlsplit(url).path.lstrip("/")
+        candidate = (root / rel).resolve()
+    elif path_str.startswith("/"):
+        candidate = (root / path_str.lstrip("/")).resolve()
+    else:
+        rel_dir = owner_file.parent.relative_to(root).as_posix()
+        joined = posixpath.normpath(posixpath.join(rel_dir, path_str))
+        candidate = (root / joined).resolve()
+    try:
+        if candidate.is_relative_to(root.resolve()) and candidate.is_file():
+            return hashlib.sha256(candidate.read_bytes()).hexdigest()[:7]
+    except OSError:
+        pass
+    return fallback_token
+
+
+def has_any_token(url: str, expected: str) -> bool:
+    query = url.split("#", 1)[0].partition("?")[2]
+    return f"v={expected}" in split_params(query)
+
+
+def stamp_text(
+    text: str,
+    token: str,
+    root: Path | None = None,
+    owner_file: Path | None = None,
+) -> tuple[str, int]:
     edits: list[tuple[int, int, str]] = []
     count = 0
     for offset, raw, _attrs in StartTags(text).tags:
@@ -154,7 +192,8 @@ def stamp_text(text: str, token: str) -> tuple[str, int]:
             if not wants_token(value):
                 return match.group(0)
             stamped += 1
-            return f"{match.group('name')}{match.group('eq')}{quote}{with_token(value, token)}{quote}"
+            eff_token = token_for_url(value, token, root, owner_file)
+            return f"{match.group('name')}{match.group('eq')}{quote}{with_token(value, eff_token)}{quote}"
 
         new_raw = ATTR_RE.sub(rewrite, raw)
         if stamped:
@@ -165,17 +204,57 @@ def stamp_text(text: str, token: str) -> tuple[str, int]:
     return text, count
 
 
-def unstamped_references(text: str, token: str) -> list[str]:
-    """Local css/js references the parser sees that do not carry the token."""
+def stamp_css_text(text: str, token: str, root: Path, css_file: Path) -> tuple[str, int]:
+    count = 0
+
+    def rewrite(match: re.Match[str]) -> str:
+        nonlocal count
+        for idx, quote in ((1, '"'), (2, "'"), (3, "")):
+            value = match.group(idx)
+            if value is not None:
+                break
+        else:
+            return match.group(0)
+        if not wants_token(value):
+            return match.group(0)
+        eff_token = token_for_url(value, token, root, css_file)
+        count += 1
+        return f"url({quote}{with_token(value, eff_token)}{quote})"
+
+    return CSS_URL_RE.sub(rewrite, text), count
+
+
+def unstamped_references(
+    text: str,
+    token: str,
+    root: Path | None = None,
+    owner_file: Path | None = None,
+) -> list[str]:
+    """Local css/js/image/font references the parser sees that do not carry the expected token."""
     problems: list[str] = []
     parser = StartTags(text)
     for offset, _raw, attrs in parser.tags:
         for name, value in attrs:
             if name.lower() in ("href", "src") and value and wants_token(value):
-                if not has_token(value, token):
+                eff_token = token_for_url(value, token, root, owner_file)
+                if not has_any_token(value, eff_token):
                     line = text.count("\n", 0, offset) + 1
                     problems.append(f"line {line}: {name}={value!r}")
     return problems
+
+
+def deployed_stylesheets(root: Path) -> list[Path]:
+    sheets: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(
+            d
+            for d in dirnames
+            if d not in SKIP_DIRS and (not d.startswith(".") or d in KEEP_DOT_DIRS)
+        )
+        for name in sorted(filenames):
+            if name.lower().endswith(".css"):
+                sheets.append(Path(dirpath) / name)
+    return sheets
 
 
 def deployed_pages(root: Path) -> list[Path]:
@@ -214,34 +293,43 @@ def main(argv: list[str] | None = None) -> int:
         return fail(f"--root {root} is not a directory.")
 
     planned: list[tuple[Path, str, int]] = []
+    planned_css: list[tuple[Path, str, int]] = []
     try:
         for page in deployed_pages(root):
             text = read_page(page, root)
-            stamped, count = stamp_text(text, token)
+            stamped, count = stamp_text(text, token, root=root, owner_file=page)
             if count:
                 planned.append((page, stamped, count))
+        for sheet in deployed_stylesheets(root):
+            text = read_page(sheet, root)
+            stamped, count = stamp_css_text(text, token, root=root, css_file=sheet)
+            if count:
+                planned_css.append((sheet, stamped, count))
     except StampError as error:
         return fail(str(error))
 
     total = sum(count for _page, _text, count in planned)
+    total_css = sum(count for _sheet, _text, count in planned_css)
     if total == 0:
         return fail(f"no local css or js reference found under {root}; refusing to report a stamp that stamped nothing.")
 
     for page, stamped, _count in planned:
         page.write_bytes(stamped.encode("utf-8"))
+    for sheet, stamped, _count in planned_css:
+        sheet.write_bytes(stamped.encode("utf-8"))
 
     # Verify what is on disk now, not what was meant to be written.
     problems: list[str] = []
     try:
         for page in deployed_pages(root):
-            for problem in unstamped_references(read_page(page, root), token):
+            for problem in unstamped_references(read_page(page, root), token, root=root, owner_file=page):
                 problems.append(f"{page.relative_to(root)}: {problem}")
     except StampError as error:
         return fail(str(error))
     if problems:
-        return fail("references still without ?v=" + token + " after the stamp:\n  " + "\n  ".join(problems))
+        return fail("references still without expected ?v= token after the stamp:\n  " + "\n  ".join(problems))
 
-    print(f"stamp-assets: v={token} stamped {total} reference(s) in {len(planned)} page(s) under {root}")
+    print(f"stamp-assets: v={token} stamped {total} reference(s) in {len(planned)} page(s) and {total_css} url(s) in {len(planned_css)} stylesheet(s) under {root}")
     for page, _stamped, count in planned:
         print(f"  {page.relative_to(root)}: {count}")
     return 0
