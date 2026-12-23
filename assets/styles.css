@@ -2084,12 +2084,12 @@ body.drawer-open { overflow: hidden; }
 }
 
 /* REVEAL ANIMATION */
-[data-reveal] {
+html.js-reveal-ready [data-reveal] {
   opacity: 0;
   transform: translateY(22px);
   transition: opacity 0.8s cubic-bezier(.2, .8, .2, 1), transform 0.8s cubic-bezier(.2, .8, .2, 1);
 }
-[data-reveal].in-view {
+html.js-reveal-ready [data-reveal].in-view {
   opacity: 1;
   transform: translateY(0);
 }
@@ -2487,7 +2487,7 @@ body.drawer-open { overflow: hidden; }
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
-  [data-reveal] { opacity: 1; transform: none; }
+  html.js-reveal-ready [data-reveal] { opacity: 1; transform: none; }
 }
 
 /* =========================================
@@ -2693,7 +2693,7 @@ body.drawer-open { overflow: hidden; }
    ========================================= */
 .welcome-modal {
   position: fixed; inset: 0;
-  z-index: 200;
+  z-index: 220;
   display: none;
   align-items: center; justify-content: center;
   padding: 20px;

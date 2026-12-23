@@ -278,6 +278,27 @@ check('array fields rejected cleanly without warnings', $arrayWarnings === []
     && $arrayResultMessage === 'Invalid message',
     implode('; ', $arrayWarnings));
 
+// UTF-8 character lengths and international/dotted names (#105).
+$validBase = [
+    'name' => 'Jorge Salgado',
+    'email' => 'jorge@example.com',
+    'company' => 'Capdesis',
+    'topic' => 'architecture',
+    'message' => 'This message is long enough for validation.',
+];
+check('accepts 41-char accented name (82 bytes)', jsm_validate_contact_fields(array_merge($validBase, ['name' => str_repeat('á', 41)])) === true);
+check('accepts CJK name', jsm_validate_contact_fields(array_merge($validBase, ['name' => '山田太郎'])) === true);
+check('accepts dotted name', jsm_validate_contact_fields(array_merge($validBase, ['name' => 'J. R. Smith'])) === true);
+check('accepts 61-char accented company (122 bytes)', jsm_validate_contact_fields(array_merge($validBase, ['company' => str_repeat('é', 61)])) === true);
+check('accepts 1001-char accented message (2002 bytes)', jsm_validate_contact_fields(array_merge($validBase, ['message' => str_repeat('á', 1001)])) === true);
+check('accepts 2000-char accented message', jsm_validate_contact_fields(array_merge($validBase, ['message' => str_repeat('á', 2000)])) === true);
+check('rejects 81-char accented name', jsm_validate_contact_fields(array_merge($validBase, ['name' => str_repeat('á', 81)])) === 'Invalid name');
+check('rejects 121-char accented company', jsm_validate_contact_fields(array_merge($validBase, ['company' => str_repeat('é', 121)])) === 'Invalid company');
+check('rejects 2001-char accented message', jsm_validate_contact_fields(array_merge($validBase, ['message' => str_repeat('á', 2001)])) === 'Invalid message');
+check('rejects numeric name', jsm_validate_contact_fields(array_merge($validBase, ['name' => '12345'])) === 'Invalid name');
+check('rejects script tag in name', jsm_validate_contact_fields(array_merge($validBase, ['name' => '<script>alert(1)</script>'])) === 'Invalid name');
+check('rejects invalid UTF-8 in message', jsm_validate_contact_fields(array_merge($validBase, ['message' => "hello world \x80\xff valid"])) === 'Invalid message');
+
 // Rate-limit GC removes expired .lock files while preserving fresh ones (#115).
 $gcDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'jsm-rl-gc-test-' . bin2hex(random_bytes(6));
 mkdir($gcDir, 0700, true);

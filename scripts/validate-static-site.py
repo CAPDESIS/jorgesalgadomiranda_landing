@@ -194,4 +194,38 @@ for cv_page in [
     if alternates.get("x-default") != f"{DOMAIN}cv/Jorge_Salgado_Miranda_CV_EN.html":
         fail(f"{cv_page} must link the x-default CV alternate.")
 
+# HTML hygiene (#116): reject concatenated quoted attributes outside script/style
+# and require explicit type attributes on every <button> in index.html & cv/*.html.
+_SCRIPT_STYLE_RE = re.compile(r"<(script|style)\b[^>]*>.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
+_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_TAG_RE = re.compile(r"<[a-zA-Z][a-zA-Z0-9:-]*(?:\s+(?:\"[^\"]*\"|'[^']*'|[^\"'>])*|(?:\"[^\"]*\"|'[^']*'|[^\"'>]))*>")
+_CONCAT_ATTR_RE = re.compile(r'=\s*(?:"[^"]*"|\'[^\']*\')[a-zA-Z_:]')
+
+for html_page in [
+    "index.html",
+    "404.html",
+    "legal/privacy.html",
+    "legal/terms.html",
+    "legal/cookies.html",
+    "cv/Jorge_Salgado_Miranda_CV_EN.html",
+    "cv/Jorge_Salgado_Miranda_CV_ES.html",
+]:
+    raw_html = (ROOT / html_page).read_text(encoding="utf-8")
+    cleaned = _SCRIPT_STYLE_RE.sub("", _COMMENT_RE.sub("", raw_html))
+    for match in _TAG_RE.finditer(cleaned):
+        tag_text = match.group(0)
+        if _CONCAT_ATTR_RE.search(tag_text):
+            fail(f"{html_page} has concatenated HTML attributes without whitespace: {tag_text[:100]}")
+
+for button_page in [
+    "index.html",
+    "cv/Jorge_Salgado_Miranda_CV_EN.html",
+    "cv/Jorge_Salgado_Miranda_CV_ES.html",
+]:
+    parsed = parse_html(button_page)
+    for btn in parsed.all("button"):
+        btn_type = btn.get("type", "").lower()
+        if btn_type not in {"button", "submit", "reset"}:
+            fail(f"{button_page} contains a <button> without a valid explicit type attribute: {btn}")
+
 print("Static site validation OK")
