@@ -60,7 +60,7 @@ Automated flow on `ubuntu-latest` (`environment: production`, `concurrency: depl
 2. **Automated release gates (`scripts/deploy-gates.py` from `origin/main`)**:
    - `ci-wait`: polls GitHub Actions runs (up to 10 attempts, 30s apart for listing lag) and requires completed `success` push runs on `main` for `CI`, `test`, and `gitleaks` at `release_sha`.
    - `rollback-point`: fetches live `https://jorgesalgadomiranda.com/version.json` (or falls back to reading `/version.json` from the Hostinger origin over TLS 1.2 FTPS when Cloudflare Bot Fight Mode returns 403 to runner IPs) and requires the served SHA to exist in `origin/main`.
-3. **Run release tests**: sets up Bun `1.3.14`, runs `bun install --frozen-lockfile` and `bun test --coverage`.
+3. **Run release tests**: sets up Bun `1.4.5`, runs `bun install --frozen-lockfile` and `bun test --coverage`.
 4. **Preflight & integrity checks**: sanitizes `FTP_HOST`, checks DNS/IP resolution, and runs `scripts/check-asset-integrity.py` + Zyrosite hotlink grep.
 5. **Stamp, version marker, and token inject**:
    - Runs `scripts/stamp-assets.py` (from `origin/main`) to append `?v=<SHA[:7]>` to all local `.css`/`.js`/`.mjs` references.

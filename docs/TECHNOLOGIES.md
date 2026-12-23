@@ -79,7 +79,7 @@ hotlinks or missing local files.
 
 ## Local development tooling
 
-### Bun (pinned 1.3.14 in CI)
+### Bun (pinned 1.4.5 in CI)
 - Why: fast TypeScript-aware runtime and test runner with built-in coverage
   and static file serving (`@happy-dom/global-registrator` as the only
   devDependency).
