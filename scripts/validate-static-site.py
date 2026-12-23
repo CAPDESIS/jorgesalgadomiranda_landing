@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 from html.parser import HTMLParser
+import os
 from pathlib import Path
 import re
+import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.environ.get("JSM_SITE_ROOT", Path(__file__).resolve().parents[1])).resolve()
+GIT_ROOT = Path(os.environ.get("JSM_GIT_ROOT", ROOT)).resolve()
 DOMAIN = "https://jorgesalgadomiranda.com/"
 REQUIRED_FILES = [
     "index.html",
@@ -99,9 +103,16 @@ canonical = index.first("link", rel="canonical")
 if not canonical or canonical.get("href") != DOMAIN:
     fail("index.html canonical URL must point to the production root.")
 
-alternate_langs = {tag.get("hreflang") for tag in index.all("link", rel="alternate")}
-if not {"es-MX", "en", "x-default"}.issubset(alternate_langs):
-    fail("index.html must expose es-MX, en, and x-default hreflang links.")
+alternate_tags = index.all("link", rel="alternate")
+alternate_map = {tag.get("hreflang"): tag.get("href") for tag in alternate_tags if tag.get("hreflang")}
+if not {"es-MX", "x-default"}.issubset(alternate_map):
+    fail("index.html must expose es-MX and x-default hreflang links.")
+for lang, href in alternate_map.items():
+    if href != canonical.get("href"):
+        fail(
+            f"index.html hreflang={lang!r} ({href!r}) contradicts canonical "
+            f"({canonical.get('href')!r}); serve a distinct static page with its own canonical (#102)."
+        )
 
 og_image = index.first("meta", property="og:image")
 if not og_image or not og_image.get("content", "").startswith(DOMAIN):
@@ -150,6 +161,37 @@ if f"Sitemap: {DOMAIN}sitemap.xml" not in robots:
 sitemap = (ROOT / "sitemap.xml").read_text(encoding="utf-8")
 if DOMAIN not in sitemap or not re.search(r"<loc>https://jorgesalgadomiranda\.com/[^<]*</loc>", sitemap):
     fail("sitemap.xml must list production URLs.")
+
+sm_ns = {
+    "sm": "http://www.sitemaps.org/schemas/sitemap/0.9",
+    "xhtml": "http://www.w3.org/1999/xhtml",
+}
+sm_root = ET.fromstring(sitemap)
+for url_el in sm_root.findall("sm:url", sm_ns):
+    loc = (url_el.findtext("sm:loc", default="", namespaces=sm_ns) or "").strip()
+    lastmod = (url_el.findtext("sm:lastmod", default="", namespaces=sm_ns) or "").strip()
+    for alt in url_el.findall("xhtml:link", sm_ns):
+        alt_href = alt.get("href", "")
+        if alt_href != loc:
+            fail(
+                f"sitemap.xml alternate hreflang={alt.get('hreflang')!r} ({alt_href!r}) "
+                f"does not match canonical <loc> {loc!r} (#102)."
+            )
+    if loc.startswith(DOMAIN):
+        rel = loc[len(DOMAIN):] or "index.html"
+        if not (ROOT / rel).is_file():
+            fail(f"sitemap.xml references missing file {rel!r}.")
+        git_date_proc = subprocess.run(
+            ["git", "-C", str(GIT_ROOT), "log", "-1", "--format=%cs", "--", rel],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        git_date = git_date_proc.stdout.strip()
+        if git_date and (not re.match(r"^\d{4}-\d{2}-\d{2}$", lastmod) or lastmod < git_date):
+            fail(
+                f"sitemap.xml lastmod for {rel} is {lastmod!r}, older than last git commit {git_date} (#104)."
+            )
 
 for page in [
     "404.html",
