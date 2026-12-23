@@ -33,23 +33,31 @@ function jsm_load_secrets(): void
         if ($string === '') {
             continue;
         }
-        $existing = getenv($key);
-        if (is_string($existing) && trim($existing) !== '') {
+        if (jsm_env($key) !== '') {
             continue;
         }
         putenv($key . '=' . $string);
         $_ENV[$key] = $string;
+        $_SERVER[$key] = $string;
     }
 }
 
 /**
- * Read a trimmed env string from getenv or $_ENV.
+ * Read a trimmed env string from getenv, $_ENV, or $_SERVER (#91).
  */
 function jsm_env(string $key, string $default = ''): string
 {
     $value = getenv($key);
-    if ($value === false || $value === '') {
-        $value = $_ENV[$key] ?? $default;
+    if (is_string($value) && trim($value) !== '') {
+        return trim($value);
     }
-    return trim((string) $value);
+    $envVal = $_ENV[$key] ?? null;
+    if (is_scalar($envVal) && trim((string) $envVal) !== '') {
+        return trim((string) $envVal);
+    }
+    $serverVal = $_SERVER[$key] ?? null;
+    if (is_scalar($serverVal) && trim((string) $serverVal) !== '') {
+        return trim((string) $serverVal);
+    }
+    return trim($default);
 }

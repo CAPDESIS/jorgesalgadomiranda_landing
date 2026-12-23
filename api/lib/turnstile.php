@@ -18,12 +18,16 @@ define('JSM_TURNSTILE_TOKEN_FIELD', 'cf-turnstile-response');
 /** @var callable|null Override in tests to stub Cloudflare siteverify. */
 $GLOBALS['jsm_turnstile_verify_handler'] = null;
 
+if (!function_exists('jsm_env')) {
+    require_once __DIR__ . '/bootstrap-env.php';
+}
+
 /**
  * @return bool true when a token must be presented and verified.
  */
 function jsm_turnstile_should_enforce(): bool
 {
-    return trim((string) (getenv('TURNSTILE_SECRET_KEY') ?: '')) !== '';
+    return jsm_env('TURNSTILE_SECRET_KEY') !== '';
 }
 
 /**
@@ -63,12 +67,12 @@ function jsm_turnstile_verify_result(string $token, string $clientIp): array
         ];
     }
 
-    $secret = trim((string) (getenv('TURNSTILE_SECRET_KEY') ?: ''));
+    $secret = jsm_env('TURNSTILE_SECRET_KEY');
     if ($secret === '' || $token === '') {
         return ['ok' => false, 'transport_error' => false];
     }
 
-    $verifyUrl = trim((string) (getenv('TURNSTILE_VERIFY_URL') ?: ''));
+    $verifyUrl = jsm_env('TURNSTILE_VERIFY_URL');
     if ($verifyUrl === '') {
         $verifyUrl = JSM_TURNSTILE_VERIFY_URL;
     }
