@@ -271,7 +271,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 [data-lang="es"] [data-lang-label] { color: var(--fg); font-weight: 600; }
 [data-lang="en"] [data-lang-label-alt] { color: var(--fg); font-weight: 600; }
 
-.toggle-theme { padding: 8px; width: 36px; height: 36px; display: grid; place-items: center; }
+.toggle-theme { padding: 8px; width: 44px; height: 44px; display: grid; place-items: center; }
 .toggle-theme svg { transition: transform 0.4s cubic-bezier(.2, .8, .2, 1), opacity 0.3s; }
 [data-theme="dark"] .icon-sun { display: none; }
 [data-theme="light"] .icon-moon { display: none; }
@@ -279,7 +279,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* Hamburger button (base, hidden above 1060px) */
 .nav-burger {
   display: none;
-  width: 36px; height: 36px;
+  width: 44px; height: 44px;
   padding: 8px;
   align-items: center; justify-content: center;
   border-radius: 999px;
@@ -355,7 +355,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: 28px;
 }
-.nav-drawer-close { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
+.nav-drawer-close { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
 .nav-drawer-links {
   list-style: none;
   display: flex; flex-direction: column;
@@ -1821,15 +1821,24 @@ body.drawer-open { overflow: hidden; }
   flex: 1;
 }
 .test-dot {
-  width: 28px; height: 2px;
-  background: var(--border);
+  min-width: 44px; min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
   border: none;
   padding: 0;
   cursor: pointer;
+}
+.test-dot::after {
+  content: '';
+  display: block;
+  width: 28px; height: 2px;
+  background: var(--border);
   transition: background 0.3s, width 0.3s;
 }
-.test-dot:hover { background: var(--fg-muted); }
-.test-dot.is-active { background: var(--accent); width: 56px; }
+.test-dot:hover::after { background: var(--fg-muted); }
+.test-dot.is-active::after { background: var(--accent); width: 56px; }
 .test-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 @media (prefers-reduced-motion: reduce) {
   .test-slide { transition: none; }
@@ -2187,7 +2196,7 @@ html.js-reveal-ready [data-reveal].in-view {
   align-self: center;
 }
 .eng-icon svg { width: 22px; height: 22px; }
-.eng-card h4 { transition: color 0.2s; }
+.eng-card h3 { transition: color 0.2s; }
 .eng-outcome {
   font-family: var(--font-mono);
   font-size: 10px;
@@ -2196,7 +2205,7 @@ html.js-reveal-ready [data-reveal].in-view {
   color: var(--accent);
   align-self: end;
 }
-.eng-card h4 {
+.eng-card h3 {
   font-family: var(--font-serif);
   font-size: 22px; font-weight: 400;
   letter-spacing: -0.01em;
@@ -2688,7 +2697,7 @@ html.js-reveal-ready [data-reveal].in-view {
   letter-spacing: 0.12em; text-transform: uppercase;
   color: var(--accent);
 }
-.contact-tier h4 {
+.contact-tier h3 {
   font-family: var(--font-serif); font-style: italic;
   font-size: 20px; font-weight: 400;
   color: var(--fg);
@@ -2745,7 +2754,7 @@ html.js-reveal-ready [data-reveal].in-view {
 .welcome-modal[data-open="true"] .welcome-card { transform: translateY(0) scale(1); }
 .welcome-close {
   position: absolute; top: 12px; right: 12px;
-  width: 36px; height: 36px;
+  width: 44px; height: 44px;
   display: grid; place-items: center;
   border-radius: 50%;
   color: var(--fg-muted);
@@ -2758,7 +2767,7 @@ html.js-reveal-ready [data-reveal].in-view {
   color: var(--accent);
   margin-bottom: 14px;
 }
-.welcome-card h3 {
+.welcome-card .welcome-title {
   font-family: var(--font-serif); font-style: italic;
   font-weight: 400;
   font-size: clamp(26px, 3.4vw, 38px);
@@ -2842,7 +2851,7 @@ html.js-reveal-ready [data-reveal].in-view {
 }
 .case-card:hover::before { opacity: 1; width: 100%; }
 .case-card:hover h4 { color: var(--accent); }
-.case-card h4 { transition: color 0.2s; }
+.case-card h3 { transition: color 0.2s; }
 .case-kicker {
   font-family: var(--font-mono);
   font-size: 10px;
@@ -2851,7 +2860,7 @@ html.js-reveal-ready [data-reveal].in-view {
   color: var(--accent);
   margin-bottom: 10px;
 }
-.case-card h4 {
+.case-card h3 {
   font-family: var(--font-serif);
   font-size: 22px;
   font-weight: 400;
