@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { computeYearsSince, subYears, checkI18nParity } from '../assets/js/i18n-utils.js';
 import '../assets/i18n.js';
 
@@ -61,5 +63,34 @@ describe('checkI18nParity', () => {
     expect(typeof I18N.es.title).toBe('string');
     expect(typeof I18N.en.desc).toBe('string');
     expect(typeof I18N.es.desc).toBe('string');
+  });
+
+  test('every key in assets/i18n.js is referenced in index.html or assets/js (#110)', () => {
+    const root = join(import.meta.dir, '..');
+    const I18N = (globalThis as any).window.__I18N__;
+    const html = readFileSync(join(root, 'index.html'), 'utf8');
+    const js = readdirSync(join(root, 'assets/js'))
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => readFileSync(join(root, 'assets/js', f), 'utf8'))
+      .join('\n');
+    const haystack = html + '\n' + js;
+    const keys = Object.keys(I18N.en);
+    const unused = keys.filter((k) => !haystack.includes(`"${k}"`) && !haystack.includes(`'${k}'`));
+    expect(unused).toEqual([]);
+  });
+
+  test('index.html wires stack tips, Udemy meta, testimonial badges, and aria-labels to i18n (#110)', () => {
+    const root = join(import.meta.dir, '..');
+    const I18N = (globalThis as any).window.__I18N__;
+    const html = readFileSync(join(root, 'index.html'), 'utf8');
+    const ariaKeys = [...html.matchAll(/\bdata-i18n-aria="([^"]+)"/g)].map((m) => m[1]);
+    expect(ariaKeys.length).toBeGreaterThanOrEqual(4);
+    for (const k of ariaKeys) {
+      expect(typeof I18N.en[k]).toBe('string');
+      expect(typeof I18N.es[k]).toBe('string');
+    }
+    expect((html.match(/data-i18n="stack\.tip\.\d+"/g) || []).length).toBe(36);
+    expect((html.match(/data-i18n="udemy\.course\.\d+\.meta"/g) || []).length).toBe(6);
+    expect((html.match(/data-i18n="test\.theme\.label"/g) || []).length).toBe(6);
   });
 });
