@@ -124,12 +124,12 @@ and `html[data-surface="aux"]`.
 
 ### JavaScript style
 - IIFEs or small browser helpers under `assets/js/`
-- `const` over `let`; never `var`
+- `const` over `let`; never `var` in `assets/js/` (the inline consent and cookie-banner ES5 bootstraps in `index.html` use `var`)
 - Zero external npm runtime dependencies
 - Immediately frozen objects for `window.__I18N__`
 - Explicit `null`-checks before touching DOM nodes that may not exist on
   every page
-- Zero em-dashes (`U+2014`) or en-dashes (`U+2013`), enforced in CI
+- Zero em-dashes (`U+2014`) or en-dashes (`U+2013`) in `assets/js/` and `tests/`, enforced in CI (`api/contact.php` retains its locked email subject contract tested by `scripts/test-contact-api.php`)
 
 ## Outside the runtime
 
@@ -147,8 +147,8 @@ policy for public repositories (`CAPDESIS/CapLiving#525` containment):
 |----------|----------|
 | `ci.yml` | `push` to `main`, `pull_request` to `main` |
 | `gitleaks.yml` | `push` to `main`/`master`, `pull_request` to `main`, `workflow_dispatch` |
-| `test.yml` | `push` to `main`, `pull_request` to `main`, `workflow_dispatch`, daily `schedule` |
-| `release-policy.yml` | `pull_request` to `main`, `workflow_dispatch`, daily `schedule` |
+| `test.yml` | `push` to `main`, `pull_request` to `main`, `workflow_dispatch`, weekly Sunday `schedule` (`30 11 * * 0`) |
+| `release-policy.yml` | `pull_request` to `main`, `workflow_dispatch`, weekly Sunday `schedule` (`30 11 * * 0`) |
 | `deploy.yml` | `workflow_dispatch` only (manual SHA promotion to `production`) |
 
 "Secret scanning" in CI means the **gitleaks** job inside `gitleaks.yml`.

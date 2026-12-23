@@ -48,7 +48,7 @@ analytics/contact secrets):
 ### How it runs
 
 Trigger **Deploy to production** manually from the Actions tab (`workflow_dispatch`).
-Pushes to `main` and daily schedules run validation/audit workflows (`ci.yml`,
+Pushes to `main` and weekly Sunday schedules (`cron: '30 11 * * 0'`) run validation/audit workflows (`ci.yml`,
 `test.yml`, `gitleaks.yml`, `release-policy.yml`) and do not publish to production.
 
 Inputs:

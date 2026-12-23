@@ -45,10 +45,7 @@ jobs:
     # only bun, python3, curl and the FTP action, so no fleet runner is needed.
     # Same pattern as omnimon_landing PR #11.
     runs-on: ubuntu-latest
-    # Un solo runner puede atenderlo (ci-runner-node-public-deploy-1). Sin limite,
-    # un deploy colgado lo retiene las 6 horas por defecto de GitHub y ningun otro
-    # despliegue publico entra. Sin historico de ejecuciones con exito recientes,
-    # asi que el margen es amplio a proposito.
+    # Bound stuck FTP/network runs so deploys do not hang for GitHub's 6-hour default.
     timeout-minutes: 30
     environment: production
     steps:
