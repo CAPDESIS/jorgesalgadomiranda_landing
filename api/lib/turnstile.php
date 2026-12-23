@@ -44,40 +44,110 @@ function jsm_turnstile_extract_token(array $post, array $server): string
 }
 
 /**
- * @return bool true only when Cloudflare accepts the token.
+ * @return array{ok: bool, transport_error: bool}
  */
-function jsm_turnstile_verify(string $token, string $clientIp): bool
+function jsm_turnstile_verify_result(string $token, string $clientIp): array
 {
     $handler = $GLOBALS['jsm_turnstile_verify_handler'] ?? null;
     if (is_callable($handler)) {
-        return (bool) $handler($token, $clientIp);
+        $result = $handler($token, $clientIp);
+        if (is_array($result)) {
+            return [
+                'ok' => !empty($result['ok']),
+                'transport_error' => !empty($result['transport_error']),
+            ];
+        }
+        return [
+            'ok' => (bool) $result,
+            'transport_error' => false,
+        ];
     }
 
     $secret = trim((string) (getenv('TURNSTILE_SECRET_KEY') ?: ''));
     if ($secret === '' || $token === '') {
-        return false;
+        return ['ok' => false, 'transport_error' => false];
     }
 
-    $context = stream_context_create([
-        'http' => [
-            'method' => 'POST',
-            'header' => "Content-Type: application/x-www-form-urlencoded\r\n",
-            'content' => http_build_query([
-                'secret' => $secret,
-                'response' => $token,
-                'remoteip' => $clientIp,
-            ]),
-            'timeout' => 5,
-            'ignore_errors' => true,
-        ],
+    $verifyUrl = trim((string) (getenv('TURNSTILE_VERIFY_URL') ?: ''));
+    if ($verifyUrl === '') {
+        $verifyUrl = JSM_TURNSTILE_VERIFY_URL;
+    }
+
+    $body = http_build_query([
+        'secret' => $secret,
+        'response' => $token,
+        'remoteip' => $clientIp,
     ]);
 
-    $raw = @file_get_contents(JSM_TURNSTILE_VERIFY_URL, false, $context);
-    if ($raw === false) {
-        return false;
+    $raw = false;
+    $status = 0;
+
+    if (function_exists('curl_init')) {
+        $ch = curl_init($verifyUrl);
+        if ($ch === false) {
+            return ['ok' => false, 'transport_error' => true];
+        }
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 5,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_HTTPHEADER => [
+                'Content-Type: application/x-www-form-urlencoded',
+                'Accept: application/json',
+            ],
+            CURLOPT_POSTFIELDS => $body,
+        ]);
+        $raw = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        unset($ch);
+        if ($raw === false || $status === 0 || $status >= 500) {
+            return ['ok' => false, 'transport_error' => true];
+        }
+    } else {
+        $context = stream_context_create([
+            'http' => [
+                'method' => 'POST',
+                'header' => "Content-Type: application/x-www-form-urlencoded\r\n",
+                'content' => $body,
+                'timeout' => 5,
+                'ignore_errors' => true,
+            ],
+        ]);
+        $raw = @file_get_contents($verifyUrl, false, $context);
+        if ($raw === false) {
+            return ['ok' => false, 'transport_error' => true];
+        }
+        $responseHeaders = function_exists('http_get_last_response_headers')
+            ? http_get_last_response_headers()
+            : null;
+        if (is_array($responseHeaders)) {
+            foreach ($responseHeaders as $hdr) {
+                if (preg_match('/^HTTP\/\S+\s+(\d{3})/', $hdr, $m)) {
+                    $status = (int) $m[1];
+                }
+            }
+        }
+        if ($status >= 500) {
+            return ['ok' => false, 'transport_error' => true];
+        }
     }
 
-    $decoded = json_decode($raw, true);
+    $decoded = json_decode((string) $raw, true);
+    if (!is_array($decoded)) {
+        return ['ok' => false, 'transport_error' => true];
+    }
 
-    return is_array($decoded) && !empty($decoded['success']);
+    return [
+        'ok' => !empty($decoded['success']),
+        'transport_error' => false,
+    ];
+}
+
+/**
+ * @return bool true only when Cloudflare accepts the token.
+ */
+function jsm_turnstile_verify(string $token, string $clientIp): bool
+{
+    return (bool) jsm_turnstile_verify_result($token, $clientIp)['ok'];
 }

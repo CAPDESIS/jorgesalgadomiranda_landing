@@ -59,7 +59,7 @@ if (in_array($origin, $allowed_origins, true)) {
     header('Vary: Origin');
 }
 header('Access-Control-Allow-Methods: POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type');
+header('Access-Control-Allow-Headers: Content-Type, X-Turnstile-Token');
 header('Access-Control-Max-Age: 86400');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -106,7 +106,12 @@ if (jsm_turnstile_should_enforce()) {
         echo json_encode(['success' => false, 'message' => 'Verification required']);
         exit;
     }
-    if (!jsm_turnstile_verify($widgetToken, $client_ip)) {
+    $verify = jsm_turnstile_verify_result($widgetToken, $client_ip);
+    if (!empty($verify['transport_error'])) {
+        error_log('[jsm-contact] turnstile verification transport error ip=' . $client_ip);
+        jsm_contact_unavailable();
+    }
+    if (empty($verify['ok'])) {
         error_log('[jsm-contact] turnstile verification failed ip=' . $client_ip);
         http_response_code(403);
         echo json_encode(['success' => false, 'message' => 'Verification failed']);

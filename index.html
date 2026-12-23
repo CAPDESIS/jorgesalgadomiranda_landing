@@ -1840,7 +1840,7 @@
         </div>
       </div>
 
-      <form class="contact-form" id="contact-form" data-reveal autocomplete="on" novalidate>
+      <form class="contact-form" id="contact-form" method="POST" action="/api/contact.php" data-reveal autocomplete="on" novalidate>
         <h3 data-i18n="form.title">Or send me a message.</h3>
         <p class="form-lede" data-i18n="form.lede">Goes straight to my inbox. I reply within a day. Real email required. Disposable addresses are rejected.</p>
 
@@ -2587,6 +2587,7 @@
     const validateEmail = window.JSMEmailValidation.validateEmail;
     const contactApiUrl = '/api/contact.php';
 
+    const nameInput = form.querySelector('#cf-name');
     const emailInput = form.querySelector('#cf-email');
     const emailHint = form.querySelector('#cf-email-hint');
     const messageInput = form.querySelector('#cf-message');
@@ -2683,6 +2684,14 @@
         return;
       }
 
+      // Name gate
+      const nameVal = (nameInput?.value || '').trim();
+      if (nameVal.length < 2 || nameVal.length > 80) {
+        setStatus('error', 'form.err.name');
+        nameInput?.focus();
+        return;
+      }
+
       // Email gate
       const emailCheck = validateEmail(emailInput?.value);
       if (!emailCheck.ok) {
@@ -2720,6 +2729,19 @@
         if (res.ok && body.success !== false) {
           setStatus('ok', 'form.ok');
           form.reset();
+        } else if (res.status === 429) {
+          setStatus('error', 'form.err.ratelimit');
+        } else if (res.status === 400) {
+          const serverMsg = typeof body.message === 'string' ? body.message : '';
+          if (serverMsg === 'Invalid name') {
+            setStatus('error', 'form.err.name');
+          } else if (serverMsg === 'Invalid email') {
+            setStatus('error', 'form.err.email');
+          } else if (serverMsg === 'Invalid message') {
+            setStatus('error', 'form.err.short');
+          } else {
+            setStatus('error', 'form.err.validation');
+          }
         } else {
           setStatus('error', 'form.err.submit');
         }

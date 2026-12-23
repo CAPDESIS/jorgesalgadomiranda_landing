@@ -183,4 +183,80 @@ describe('contact form in-flight guard (index.html)', () => {
     await flush();
     await flush();
   });
+
+  test('form markup declares method="POST" and action="/api/contact.php" (#111)', () => {
+    const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
+    const tagMatch = html.match(/<form[^>]*id="contact-form"[^>]*>/);
+    expect(tagMatch).not.toBeNull();
+    expect(tagMatch![0]).toMatch(/\bmethod="POST"/i);
+    expect(tagMatch![0]).toContain('action="/api/contact.php"');
+  });
+
+  test('empty or short name blocks fetch and sets form.err.name (#111)', async () => {
+    const prevI18n = (window as any).__I18N__;
+    const prevLang = document.documentElement.dataset.lang;
+    document.documentElement.dataset.lang = 'es';
+    (window as any).__I18N__ = {
+      es: {
+        'form.err.name': 'Ingresa tu nombre (de 2 a 80 caracteres).',
+      },
+    };
+    try {
+      const form = mountFormAndController();
+      (form.querySelector('#cf-name') as HTMLInputElement).value = 'A';
+
+      submit(form);
+      await flush();
+      expect(fetchCalls.length).toBe(0);
+      const status = form.querySelector('#cf-status') as HTMLElement;
+      expect(status.dataset.state).toBe('error');
+      expect(status.textContent).toBe('Ingresa tu nombre (de 2 a 80 caracteres).');
+    } finally {
+      (window as any).__I18N__ = prevI18n;
+      if (prevLang === undefined) delete document.documentElement.dataset.lang;
+      else document.documentElement.dataset.lang = prevLang;
+    }
+  });
+
+  test('maps 429 and 400 validation responses to specific error keys (#111)', async () => {
+    const prevI18n = (window as any).__I18N__;
+    const prevLang = document.documentElement.dataset.lang;
+    document.documentElement.dataset.lang = 'es';
+    (window as any).__I18N__ = {
+      es: {
+        'form.err.name': 'Ingresa tu nombre (de 2 a 80 caracteres).',
+        'form.err.ratelimit': 'Demasiados intentos por ahora. Espera un minuto e intenta de nuevo.',
+        'form.err.validation': 'Revisa tus datos e intenta de nuevo.',
+      },
+    };
+    try {
+      const form = mountFormAndController();
+      const status = form.querySelector('#cf-status') as HTMLElement;
+
+      submit(form);
+      await flush();
+      fetchCalls[0].resolve(new Response(JSON.stringify({ success: false, message: 'Too many requests' }), { status: 429 }));
+      await flush();
+      await flush();
+      expect(status.textContent).toBe('Demasiados intentos por ahora. Espera un minuto e intenta de nuevo.');
+
+      submit(form);
+      await flush();
+      fetchCalls[1].resolve(new Response(JSON.stringify({ success: false, message: 'Invalid name' }), { status: 400 }));
+      await flush();
+      await flush();
+      expect(status.textContent).toBe('Ingresa tu nombre (de 2 a 80 caracteres).');
+
+      submit(form);
+      await flush();
+      fetchCalls[2].resolve(new Response(JSON.stringify({ success: false, message: 'Invalid topic' }), { status: 400 }));
+      await flush();
+      await flush();
+      expect(status.textContent).toBe('Revisa tus datos e intenta de nuevo.');
+    } finally {
+      (window as any).__I18N__ = prevI18n;
+      if (prevLang === undefined) delete document.documentElement.dataset.lang;
+      else document.documentElement.dataset.lang = prevLang;
+    }
+  });
 });
