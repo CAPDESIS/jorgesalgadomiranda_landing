@@ -126,16 +126,18 @@ $fields = [
     'topic' => is_string($_POST['topic'] ?? null) ? trim($_POST['topic']) : '',
     'message' => is_string($_POST['message'] ?? null) ? trim($_POST['message']) : '',
     'source_page' => is_string($_POST['source_page'] ?? null) ? trim($_POST['source_page']) : '/',
-    'locale' => is_string($_POST['locale'] ?? null) ? trim($_POST['locale']) : 'es',
+    'locale' => is_string($_POST['locale'] ?? null) && trim($_POST['locale']) !== '' ? trim($_POST['locale']) : 'es',
 ];
 
-$rawSubject = $_POST['subject'] ?? null;
-$subject = is_string($rawSubject) ? trim($rawSubject) : 'New lead from jorgesalgadomiranda.com';
+// Derive the owner inbox subject server-side so callers cannot spoof it (#88).
+$subject = 'New lead from jorgesalgadomiranda.com';
 if ($fields['topic'] !== '') {
     $subject .= ' — ' . $fields['topic'];
 }
+$subject = jsm_sanitize_header_text($subject, 140);
 
 $html = jsm_resend_contact_html($fields);
+$text = jsm_resend_contact_text($fields);
 $resendConfig = jsm_resend_config_from_env();
 
 if ($resendConfig === null) {
@@ -149,7 +151,8 @@ $result = jsm_resend_send_html(
     $inbox,
     $subject,
     $html,
-    $fields['email']
+    $fields['email'],
+    $text
 );
 
 if (!$result['ok']) {

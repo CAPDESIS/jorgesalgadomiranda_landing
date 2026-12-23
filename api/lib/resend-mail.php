@@ -102,13 +102,44 @@ function jsm_resend_contact_html(array $fields): string
 }
 
 /**
+ * Build plain-text alternative body matching jsm_resend_contact_html() (#88).
+ *
+ * @param array<string, string> $fields
+ */
+function jsm_resend_contact_text(array $fields): string
+{
+    $lines = ['New lead from jorgesalgadomiranda.com', ''];
+    $labels = [
+        'name' => 'Name',
+        'email' => 'Email',
+        'company' => 'Company',
+        'topic' => 'Topic',
+        'message' => 'Message',
+        'source_page' => 'Source page',
+        'locale' => 'Locale',
+    ];
+    foreach ($labels as $key => $label) {
+        $value = trim((string) ($fields[$key] ?? ''));
+        if ($value === '') {
+            continue;
+        }
+        $lines[] = $label . ': ' . $value;
+    }
+    return implode("\n", $lines);
+}
+
+/**
  * @param array{api_key: string, from: string, to: string, reply_to: string, api_base: string} $config
  * @return array{ok: bool, status: int, body: string, decoded: ?array, provider: string}
  */
-function jsm_resend_send_html(array $config, string $to, string $subject, string $html, string $replyTo = ''): array
+function jsm_resend_send_html(array $config, string $to, string $subject, string $html, string $replyTo = '', string $text = ''): array
 {
     $to = trim($to);
-    $subject = trim($subject);
+    if (function_exists('jsm_sanitize_header_text')) {
+        $subject = jsm_sanitize_header_text($subject, 140);
+    } else {
+        $subject = trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $subject));
+    }
     if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
         return ['ok' => false, 'status' => 400, 'body' => 'invalid recipient', 'decoded' => null, 'provider' => 'resend'];
     }
@@ -119,11 +150,13 @@ function jsm_resend_send_html(array $config, string $to, string $subject, string
         return ['ok' => false, 'status' => 500, 'body' => 'curl missing', 'decoded' => null, 'provider' => 'resend'];
     }
 
+    $plainText = trim($text) !== '' ? trim($text) : trim(strip_tags($html));
     $payload = [
         'from' => $config['from'],
         'to' => [$to],
         'subject' => $subject,
         'html' => $html,
+        'text' => $plainText,
     ];
     $effectiveReplyTo = $replyTo !== '' ? $replyTo : $config['reply_to'];
     if ($effectiveReplyTo !== '') {
@@ -135,42 +168,63 @@ function jsm_resend_send_html(array $config, string $to, string $subject, string
         return ['ok' => false, 'status' => 500, 'body' => 'json encode failed', 'decoded' => null, 'provider' => 'resend'];
     }
 
-    $ch = curl_init($config['api_base'] . '/emails');
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 15,
-        CURLOPT_CONNECTTIMEOUT => 5,
-        CURLOPT_HTTPHEADER => [
-            'Accept: application/json',
-            'Content-Type: application/json',
-            'Authorization: Bearer ' . $config['api_key'],
-        ],
-        CURLOPT_POSTFIELDS => $json,
-    ]);
-
-    $response = curl_exec($ch);
-    if ($response === false) {
-        $message = curl_error($ch) ?: 'Unknown Resend HTTP error';
-        unset($ch);
-        return ['ok' => false, 'status' => 502, 'body' => $message, 'decoded' => null, 'provider' => 'resend'];
-    }
-
-    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    unset($ch);
-
+    $maxAttempts = 2;
+    $status = 0;
+    $response = '';
     $decoded = null;
-    if ($response !== '') {
-        $parsed = json_decode($response, true);
-        if (is_array($parsed)) {
-            $decoded = $parsed;
+    for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+        $ch = curl_init($config['api_base'] . '/emails');
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_HTTPHEADER => [
+                'Accept: application/json',
+                'Content-Type: application/json',
+                'User-Agent: jsm-contact-proxy/1.0',
+                'Authorization: Bearer ' . $config['api_key'],
+            ],
+            CURLOPT_POSTFIELDS => $json,
+        ]);
+
+        $rawResponse = curl_exec($ch);
+        if ($rawResponse === false) {
+            $message = curl_error($ch) ?: 'Unknown Resend HTTP error';
+            unset($ch);
+            $status = 502;
+            $response = $message;
+            $decoded = null;
+            if ($attempt < $maxAttempts) {
+                usleep(50000);
+                continue;
+            }
+            return ['ok' => false, 'status' => $status, 'body' => $response, 'decoded' => null, 'provider' => 'resend'];
         }
+
+        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        unset($ch);
+        $response = (string) $rawResponse;
+        $decoded = null;
+        if ($response !== '') {
+            $parsed = json_decode($response, true);
+            if (is_array($parsed)) {
+                $decoded = $parsed;
+            }
+        }
+
+        if (($status === 429 || $status >= 500) && $attempt < $maxAttempts) {
+            usleep(50000);
+            continue;
+        }
+        break;
     }
 
+    $hasValidId = is_array($decoded) && is_string($decoded['id'] ?? null) && trim($decoded['id']) !== '';
     return [
-        'ok' => $status >= 200 && $status < 300,
+        'ok' => $status >= 200 && $status < 300 && $hasValidId,
         'status' => $status,
-        'body' => (string) $response,
+        'body' => $response,
         'decoded' => $decoded,
         'provider' => 'resend',
     ];

@@ -695,6 +695,133 @@ $tsRejRes = jsm_test_post_contact($root, $newTsTmp(), array_merge($baseTsEnv, [
 jsm_test_stop_process($tsRejServer['process']);
 check('turnstile rejection returns 403', $tsRejRes['status'] === 403, 'status=' . $tsRejRes['status'] . ' body=' . substr($tsRejRes['body'], 0, 200));
 
+// --- #91: $_SERVER-only env resolution for jsm_env and turnstile ---
+putenv('JSM_ONLY_SERVER_TEST');
+unset($_ENV['JSM_ONLY_SERVER_TEST']);
+$_SERVER['JSM_ONLY_SERVER_TEST'] = '  from-server  ';
+check('jsm_env falls back to $_SERVER', jsm_env('JSM_ONLY_SERVER_TEST') === 'from-server');
+unset($_SERVER['JSM_ONLY_SERVER_TEST']);
+
+require_once $root . '/api/lib/turnstile.php';
+putenv('TURNSTILE_SECRET_KEY');
+unset($_ENV['TURNSTILE_SECRET_KEY']);
+$_SERVER['TURNSTILE_SECRET_KEY'] = 'ts_server_only_secret';
+check('turnstile enforces when secret is only in $_SERVER', jsm_turnstile_should_enforce() === true);
+unset($_SERVER['TURNSTILE_SECRET_KEY']);
+check('turnstile does not enforce when secret absent everywhere', jsm_turnstile_should_enforce() === false);
+
+// --- #94: disposable email rejection ---
+$dispRes = jsm_validate_contact_fields(array_merge($validBase, ['email' => 'bot@mailinator.com']));
+check('validator rejects disposable domain', $dispRes === 'Disposable email domains are not allowed', var_export($dispRes, true));
+$dispHttp = jsm_test_post_contact($root, $newTsTmp(), $env, http_build_query(array_merge($validBase, ['email' => 'bot@yopmail.com'])));
+check('endpoint rejects disposable domain with 400', $dispHttp['status'] === 400, 'status=' . $dispHttp['status'] . ' body=' . substr($dispHttp['body'], 0, 200));
+
+// --- #88: locale/source_page/subject validation + Resend hardening ---
+check('validator rejects invalid locale', jsm_validate_contact_fields(array_merge($validBase, ['locale' => 'fr'])) === 'Invalid locale');
+check('validator accepts en/es/empty locale',
+    jsm_validate_contact_fields(array_merge($validBase, ['locale' => 'es'])) === true
+    && jsm_validate_contact_fields(array_merge($validBase, ['locale' => 'en'])) === true
+    && jsm_validate_contact_fields(array_merge($validBase, ['locale' => ''])) === true);
+check('validator rejects CRLF source_page', jsm_validate_contact_fields(array_merge($validBase, ['source_page' => "/\r\nX-Injected: 1"])) === 'Invalid source_page');
+check('validator rejects non-relative source_page', jsm_validate_contact_fields(array_merge($validBase, ['source_page' => 'https://evil.example'])) === 'Invalid source_page');
+check('validator rejects oversized source_page', jsm_validate_contact_fields(array_merge($validBase, ['source_page' => '/' . str_repeat('a', 125)])) === 'Invalid source_page');
+check('validator rejects CRLF subject', jsm_validate_contact_fields(array_merge($validBase, ['subject' => "Hi\r\nBcc: victim@example.com"])) === 'Invalid subject');
+check('sanitize_header_text strips control chars and caps length',
+    jsm_sanitize_header_text("Hello\r\n\tWorld!", 20) === 'Hello World!'
+    && jsm_sanitize_header_text("Hello\r\n\tWorld\x00!", 11) === 'Hello World');
+
+// Resend hardening mock: captures headers & body, supports mode=no_id and mode=retry_503.
+$hardMockDir = sys_get_temp_dir() . '/jsm_resend_hard_' . bin2hex(random_bytes(4));
+mkdir($hardMockDir, 0700, true);
+$hardCapture = $hardMockDir . '/capture.json';
+$hardCounter = $hardMockDir . '/count.txt';
+$hardRouter = $hardMockDir . '/router.php';
+jsm_test_track_cleanup_directory($hardMockDir);
+jsm_test_track_cleanup_file($hardCapture);
+jsm_test_track_cleanup_file($hardCounter);
+jsm_test_track_cleanup_file($hardRouter);
+file_put_contents($hardRouter, <<<'PHP'
+<?php
+header('Content-Type: application/json');
+$mode = getenv('HARD_MODE') ?: 'ok';
+$capture = getenv('HARD_CAPTURE');
+$counterFile = getenv('HARD_COUNTER');
+$count = is_file($counterFile) ? (int) file_get_contents($counterFile) : 0;
+$count++;
+file_put_contents($counterFile, (string) $count);
+$payload = [
+    'method' => $_SERVER['REQUEST_METHOD'] ?? '',
+    'user_agent' => $_SERVER['HTTP_USER_AGENT'] ?? '',
+    'body' => json_decode((string) file_get_contents('php://input'), true),
+    'count' => $count,
+];
+file_put_contents($capture, json_encode($payload));
+if ($mode === 'no_id') {
+    http_response_code(200);
+    echo json_encode(['status' => 'queued']);
+    return true;
+}
+if ($mode === 'retry_503' && $count === 1) {
+    http_response_code(503);
+    echo json_encode(['error' => 'temporary']);
+    return true;
+}
+http_response_code(200);
+echo json_encode(['id' => 're_hardened_' . $count]);
+return true;
+PHP);
+
+// 1) Verify User-Agent, text alternative body, and server-derived subject (ignores spoofed subject).
+file_put_contents($hardCounter, '0');
+$hardOkServer = jsm_test_start_php_server([$hardRouter], $hardMockDir, [
+    'PATH' => getenv('PATH') ?: '/usr/bin',
+    'HARD_MODE' => 'ok',
+    'HARD_CAPTURE' => $hardCapture,
+    'HARD_COUNTER' => $hardCounter,
+]);
+$spoofHttp = jsm_test_post_contact($root, $newTsTmp(), array_merge($env, [
+    'RESEND_API_BASE' => 'http://127.0.0.1:' . $hardOkServer['port'],
+]), http_build_query(array_merge($validBase, [
+    'subject' => 'SPOOFED INVOICE',
+    'source_page' => '/?lang=es',
+    'locale' => 'es',
+])));
+jsm_test_stop_process($hardOkServer['process']);
+$captured = is_file($hardCapture) ? json_decode((string) file_get_contents($hardCapture), true) : [];
+check('endpoint succeeds with hardened resend mock', $spoofHttp['status'] === 200, 'status=' . $spoofHttp['status']);
+check('resend sends User-Agent header', is_string($captured['user_agent'] ?? null) && str_contains($captured['user_agent'], 'jsm-contact-proxy'), var_export($captured['user_agent'] ?? null, true));
+check('resend sends non-empty plain-text body', is_string($captured['body']['text'] ?? null) && str_contains($captured['body']['text'], 'Jorge Salgado'));
+check('endpoint derives subject server-side (blocks spoof)', ($captured['body']['subject'] ?? '') === 'New lead from jorgesalgadomiranda.com — architecture', var_export($captured['body']['subject'] ?? null, true));
+
+// 2) 200 without id fails closed (ok=false -> HTTP 503).
+file_put_contents($hardCounter, '0');
+$hardNoIdServer = jsm_test_start_php_server([$hardRouter], $hardMockDir, [
+    'PATH' => getenv('PATH') ?: '/usr/bin',
+    'HARD_MODE' => 'no_id',
+    'HARD_CAPTURE' => $hardCapture,
+    'HARD_COUNTER' => $hardCounter,
+]);
+$noIdHttp = jsm_test_post_contact($root, $newTsTmp(), array_merge($env, [
+    'RESEND_API_BASE' => 'http://127.0.0.1:' . $hardNoIdServer['port'],
+]), http_build_query($validBase));
+jsm_test_stop_process($hardNoIdServer['process']);
+check('200 without resend id fails closed with 503', $noIdHttp['status'] === 503, 'status=' . $noIdHttp['status']);
+
+// 3) Transient 503 retries once and succeeds on second attempt.
+file_put_contents($hardCounter, '0');
+$hardRetryServer = jsm_test_start_php_server([$hardRouter], $hardMockDir, [
+    'PATH' => getenv('PATH') ?: '/usr/bin',
+    'HARD_MODE' => 'retry_503',
+    'HARD_CAPTURE' => $hardCapture,
+    'HARD_COUNTER' => $hardCounter,
+]);
+$retryHttp = jsm_test_post_contact($root, $newTsTmp(), array_merge($env, [
+    'RESEND_API_BASE' => 'http://127.0.0.1:' . $hardRetryServer['port'],
+]), http_build_query($validBase));
+jsm_test_stop_process($hardRetryServer['process']);
+$retryCount = is_file($hardCounter) ? (int) file_get_contents($hardCounter) : 0;
+check('transient 503 retries once and succeeds', $retryHttp['status'] === 200 && $retryCount === 2, 'status=' . $retryHttp['status'] . ' count=' . $retryCount);
+
 jsm_test_cleanup();
 
 echo $failures === 0 ? "\nAll contact API contract tests passed.\n" : "\n{$failures} failure(s).\n";
