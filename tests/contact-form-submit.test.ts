@@ -34,16 +34,17 @@ type Deferred = {
   promise: Promise<Response>;
   resolve: (res: Response) => void;
   reject: (err: unknown) => void;
+  init?: RequestInit;
 };
 
-function deferred(): Deferred {
+function deferred(init?: RequestInit): Deferred {
   let resolve!: (res: Response) => void;
   let reject!: (err: unknown) => void;
   const promise = new Promise<Response>((res, rej) => {
     resolve = res;
     reject = rej;
   });
-  return { promise, resolve, reject };
+  return { promise, resolve, reject, init };
 }
 
 function okResponse(): Response {
@@ -80,8 +81,8 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
   fetchCalls = [];
-  (globalThis as any).fetch = (..._args: unknown[]) => {
-    const d = deferred();
+  (globalThis as any).fetch = (_url: unknown, init?: RequestInit) => {
+    const d = deferred(init);
     fetchCalls.push(d);
     return d.promise;
   };
@@ -257,6 +258,84 @@ describe('contact form in-flight guard (index.html)', () => {
       (window as any).__I18N__ = prevI18n;
       if (prevLang === undefined) delete document.documentElement.dataset.lang;
       else document.documentElement.dataset.lang = prevLang;
+    }
+  });
+
+  test('turnstileToken resets widget on retry and settles on error-callback without hanging (#87)', async () => {
+    const meta = document.createElement('meta');
+    meta.name = 'jsm-turnstile-site-key';
+    meta.content = 'site_key_test';
+    document.head.appendChild(meta);
+
+    const prevTurnstile = (window as any).turnstile;
+    let renderCalls = 0;
+    let executeCalls = 0;
+    let resetCalls = 0;
+    let callbacks: any = null;
+    const tokens = ['tok_1', 'tok_2'];
+    (window as any).turnstile = {
+      render(_sel: string, opts: any) {
+        renderCalls += 1;
+        callbacks = opts;
+        return 'widget_1';
+      },
+      reset(_id: string) {
+        resetCalls += 1;
+      },
+      execute(_id: string) {
+        executeCalls += 1;
+        if (executeCalls <= 2) {
+          callbacks.callback(tokens[executeCalls - 1]);
+        } else {
+          callbacks['error-callback']();
+        }
+      },
+    };
+
+    try {
+      const form = mountFormAndController();
+      const btn = form.querySelector('#cf-submit') as HTMLButtonElement;
+
+      // 1st submit: gets tok_1, fails 503, button re-enables.
+      submit(form);
+      await flush();
+      await flush();
+      expect(fetchCalls.length).toBe(1);
+      expect(renderCalls).toBe(1);
+      expect(resetCalls).toBe(0);
+      expect((fetchCalls[0].init?.body as FormData).get('cf-turnstile-response')).toBe('tok_1');
+      fetchCalls[0].resolve(new Response(JSON.stringify({ success: false }), { status: 503 }));
+      await flush();
+      await flush();
+      expect(btn.disabled).toBe(false);
+
+      // 2nd submit: resets existing widget, gets fresh tok_2, succeeds 200, never hangs!
+      submit(form);
+      await flush();
+      await flush();
+      expect(fetchCalls.length).toBe(2);
+      expect(renderCalls).toBe(1);
+      expect(resetCalls).toBe(1);
+      expect((fetchCalls[1].init?.body as FormData).get('cf-turnstile-response')).toBe('tok_2');
+      fetchCalls[1].resolve(new Response(JSON.stringify({ success: true }), { status: 200 }));
+      await flush();
+      await flush();
+      expect(btn.disabled).toBe(false);
+
+      // 3rd submit: refill after HTTP 200 reset; error-callback clears widget id and settles without locking button.
+      fillValidFields(form);
+      submit(form);
+      await flush();
+      await flush();
+      expect(fetchCalls.length).toBe(3);
+      expect((fetchCalls[2].init?.body as FormData).get('cf-turnstile-response')).toBeNull();
+      fetchCalls[2].resolve(new Response(JSON.stringify({ success: false }), { status: 403 }));
+      await flush();
+      await flush();
+      expect(btn.disabled).toBe(false);
+    } finally {
+      meta.remove();
+      (window as any).turnstile = prevTurnstile;
     }
   });
 });

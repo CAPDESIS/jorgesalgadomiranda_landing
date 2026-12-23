@@ -2603,6 +2603,17 @@
     // (the proxy answers 400 once enforced, surfaced as form.err.submit).
     const turnstileSiteKey = (document.querySelector('meta[name="jsm-turnstile-site-key"]')?.content || '').trim();
     let turnstileWidgetId = null;
+    let pendingTurnstileResolve = null;
+    let turnstileTimer = null;
+    const settleTurnstile = (token) => {
+      if (turnstileTimer !== null) {
+        clearTimeout(turnstileTimer);
+        turnstileTimer = null;
+      }
+      const done = pendingTurnstileResolve;
+      pendingTurnstileResolve = null;
+      if (done) done(token || '');
+    };
     const loadTurnstile = () => new Promise((resolve) => {
       if (!turnstileSiteKey) { resolve(false); return; }
       if (window.turnstile) { resolve(true); return; }
@@ -2615,20 +2626,25 @@
       document.head.appendChild(s);
     });
     const turnstileToken = () => new Promise((resolve) => {
+      if (pendingTurnstileResolve) settleTurnstile('');
+      pendingTurnstileResolve = resolve;
+      turnstileTimer = setTimeout(() => settleTurnstile(''), 10000);
       loadTurnstile().then((ok) => {
-        if (!ok || !window.turnstile) { resolve(''); return; }
+        if (!ok || !window.turnstile) { settleTurnstile(''); return; }
         try {
           if (turnstileWidgetId === null || turnstileWidgetId === undefined) {
             turnstileWidgetId = window.turnstile.render('#cf-turnstile', {
               sitekey: turnstileSiteKey,
               size: 'invisible',
-              callback: (token) => resolve(token || ''),
-              'expired-callback': () => { turnstileWidgetId = null; resolve(''); },
-              'error-callback': () => { turnstileWidgetId = null; resolve(''); },
+              callback: (token) => settleTurnstile(token || ''),
+              'expired-callback': () => { turnstileWidgetId = null; settleTurnstile(''); },
+              'error-callback': () => { turnstileWidgetId = null; settleTurnstile(''); },
             });
+          } else if (typeof window.turnstile.reset === 'function') {
+            window.turnstile.reset(turnstileWidgetId);
           }
           window.turnstile.execute(turnstileWidgetId);
-        } catch (_) { resolve(''); }
+        } catch (_) { settleTurnstile(''); }
       });
     });
 

@@ -822,6 +822,73 @@ jsm_test_stop_process($hardRetryServer['process']);
 $retryCount = is_file($hardCounter) ? (int) file_get_contents($hardCounter) : 0;
 check('transient 503 retries once and succeeds', $retryHttp['status'] === 200 && $retryCount === 2, 'status=' . $retryHttp['status'] . ' count=' . $retryCount);
 
+// --- #95: HTTP method contract (405/204) and rate-limit unit + 429 burst ---
+// Run in a child PHP process so TMPDIR takes effect in sys_get_temp_dir().
+$rlUnitDir = $newTsTmp();
+$rlScript = 'define("JSM_CONTACT_PROXY", true); require ' . var_export($root . '/api/lib/rate-limit.php', true) . ';'
+    . '$r = []; for ($i = 1; $i <= 6; $i++) { $r[] = jsm_contact_rate_limit_allow("198.51.100.77", 5, 3600); }'
+    . 'echo json_encode($r);';
+$rlProc = proc_open(
+    [PHP_BINARY, '-r', $rlScript],
+    [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+    $rlPipes,
+    $root,
+    array_merge($env, ['TMPDIR' => $rlUnitDir])
+);
+fclose($rlPipes[0]);
+$rlOut = (string) stream_get_contents($rlPipes[1]);
+$rlErr = (string) stream_get_contents($rlPipes[2]);
+fclose($rlPipes[1]);
+fclose($rlPipes[2]);
+$rlCode = proc_close($rlProc);
+$unitResults = json_decode($rlOut, true);
+check('rate-limit unit allows 5 and denies 6th',
+    $rlCode === 0 && $unitResults === [true, true, true, true, true, false],
+    "code=$rlCode out=$rlOut err=$rlErr");
+
+$http95Server = jsm_test_start_php_server(['-t', $root], $root, array_merge($env, [
+    'TMPDIR' => $newTsTmp(),
+    'RESEND_API_BASE' => 'http://127.0.0.1:' . $mockServer2['port'],
+]));
+$http95Url = 'http://127.0.0.1:' . $http95Server['port'] . '/api/contact.php';
+
+$ch = curl_init($http95Url);
+curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5]);
+$getBody = (string) curl_exec($ch);
+$getStatus = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+unset($ch);
+check('GET /api/contact.php returns 405', $getStatus === 405 && str_contains($getBody, 'Method not allowed'), "status=$getStatus body=$getBody");
+
+$ch = curl_init($http95Url);
+curl_setopt_array($ch, [
+    CURLOPT_CUSTOMREQUEST => 'OPTIONS',
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_TIMEOUT => 5,
+    CURLOPT_HTTPHEADER => ['Origin: https://jorgesalgadomiranda.com'],
+]);
+curl_exec($ch);
+$optStatus = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+unset($ch);
+check('OPTIONS /api/contact.php from allowed origin returns 204', $optStatus === 204, "status=$optStatus");
+
+$burstStatuses = [];
+for ($i = 1; $i <= 6; $i++) {
+    $ch = curl_init($http95Url);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_POSTFIELDS => http_build_query($validBase),
+    ]);
+    curl_exec($ch);
+    $burstStatuses[] = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    unset($ch);
+}
+jsm_test_stop_process($http95Server['process']);
+check('burst POST returns five 200s then 429',
+    $burstStatuses === [200, 200, 200, 200, 200, 429],
+    json_encode($burstStatuses));
+
 jsm_test_cleanup();
 
 echo $failures === 0 ? "\nAll contact API contract tests passed.\n" : "\n{$failures} failure(s).\n";
