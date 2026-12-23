@@ -1741,11 +1741,11 @@
         </button>
         <div class="test-dots" role="tablist" aria-label="Select testimonial">
           <button type="button" class="test-dot is-active" data-go="0" aria-label="Testimonial 1" aria-selected="true" role="tab"></button>
-          <button type="button" class="test-dot" data-go="1" aria-label="Testimonial 2" role="tab"></button>
-          <button type="button" class="test-dot" data-go="2" aria-label="Testimonial 3" role="tab"></button>
-          <button type="button" class="test-dot" data-go="3" aria-label="Testimonial 4" role="tab"></button>
-          <button type="button" class="test-dot" data-go="4" aria-label="Testimonial 5" role="tab"></button>
-          <button type="button" class="test-dot" data-go="5" aria-label="Testimonial 6" role="tab"></button>
+          <button type="button" class="test-dot" data-go="1" aria-label="Testimonial 2" aria-selected="false" role="tab"></button>
+          <button type="button" class="test-dot" data-go="2" aria-label="Testimonial 3" aria-selected="false" role="tab"></button>
+          <button type="button" class="test-dot" data-go="3" aria-label="Testimonial 4" aria-selected="false" role="tab"></button>
+          <button type="button" class="test-dot" data-go="4" aria-label="Testimonial 5" aria-selected="false" role="tab"></button>
+          <button type="button" class="test-dot" data-go="5" aria-label="Testimonial 6" aria-selected="false" role="tab"></button>
         </div>
         <button type="button" class="test-nav test-nav-next" aria-label="Next testimonial">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
@@ -2468,7 +2468,7 @@
       if (next === idx) return;
       slides[idx].classList.remove('is-active');
       dots[idx].classList.remove('is-active');
-      dots[idx].removeAttribute('aria-selected');
+      dots[idx].setAttribute('aria-selected', 'false');
       idx = next;
       slides[idx].classList.add('is-active');
       dots[idx].classList.add('is-active');
@@ -2523,6 +2523,7 @@
     const stillHidden = isStillHidden(dismissed, now);
 
     let waitingForCookieBanner = false;
+    let lastFocus = null;
     const closeModal = (persist) => {
       modal.dataset.open = 'false';
       modal.setAttribute('aria-hidden', 'true');
@@ -2530,6 +2531,10 @@
       if (persist) {
         try { localStorage.setItem(STORAGE_KEY, String(Date.now())); } catch (_) { /* ignore */ }
       }
+      if (lastFocus && typeof lastFocus.focus === 'function') {
+        try { lastFocus.focus(); } catch (_) { /* ignore */ }
+      }
+      lastFocus = null;
       try {
         window.dispatchEvent(new CustomEvent('jsm-welcome-modal-closed'));
       } catch (_) { /* ignore */ }
@@ -2547,6 +2552,7 @@
         }
         return;
       }
+      lastFocus = document.activeElement;
       modal.dataset.open = 'true';
       modal.setAttribute('aria-hidden', 'false');
       document.body.style.overflow = 'hidden';
