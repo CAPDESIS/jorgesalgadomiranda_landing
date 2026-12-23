@@ -35,7 +35,15 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 </head>
 <body class="page-404" data-origin="jsm">
-  <main>
+  <a href="#main" class="skip-link">Skip to content</a>
+  <header class="aux-shell-bar">
+    <nav class="aux-shell-nav" aria-label="Site navigation">
+      <a href="/">&larr; Home</a>
+      <a href="/#contact">Contact</a>
+    </nav>
+    <button type="button" id="theme-toggle" class="aux-theme-toggle" aria-pressed="false" aria-label="Switch to light mode">Light</button>
+  </header>
+  <main id="main">
     <p class="eyebrow">Error 404</p>
 
     <h1 class="hero">4<em>0</em>4</h1>
@@ -68,5 +76,14 @@
       <span>not found</span>
     </p>
   </main>
+  <footer class="aux-shell-footer">
+    <a href="/">jorgesalgadomiranda.com</a>
+    <span>
+      <a href="/legal/privacy.html">Privacy</a> ·
+      <a href="/legal/terms.html">Terms</a> ·
+      <a href="/legal/cookies.html">Cookies</a>
+    </span>
+  </footer>
+  <script src="/assets/js/aux-shell.js"></script>
 </body>
 </html>

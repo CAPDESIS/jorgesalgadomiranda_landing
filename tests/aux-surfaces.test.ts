@@ -144,3 +144,32 @@ describe('i18n catalog still covers footer legal links', () => {
     expect(missingEs).toEqual([]);
   });
 });
+
+describe('auxiliary pages share accessible shell (#99)', () => {
+  const auxPages = ['legal/privacy.html', 'legal/terms.html', 'legal/cookies.html', '404.html'];
+  const legalPages = ['legal/privacy.html', 'legal/terms.html', 'legal/cookies.html'];
+
+  for (const page of auxPages) {
+    test(`${page} includes skip-link, header nav, theme toggle, footer, and aux-shell.js`, () => {
+      const html = read(page);
+      expect(html).toContain('<a href="#main" class="skip-link">');
+      expect(html).toContain('id="main"');
+      expect(html).toContain('<header class="aux-shell-bar">');
+      expect(html).toContain('<nav class="aux-shell-nav"');
+      expect(html).toContain('id="theme-toggle"');
+      expect(html).toContain('<footer');
+      expect(html).toContain('/assets/js/aux-shell.js');
+    });
+  }
+
+  for (const page of legalPages) {
+    test(`${page} loads consent.js and cookie-banner.js with preferences trigger`, () => {
+      const html = read(page);
+      expect(html).toContain('/assets/js/consent.js');
+      expect(html).toContain('/assets/js/cookie-banner.js');
+      expect(html).toContain('id="cookie-banner"');
+      expect(html).toContain('data-open-cookie-banner');
+      expect(html).toContain('href="/legal/privacy.html"');
+    });
+  }
+});
