@@ -10,10 +10,18 @@ const CONSENT_VERSION = 1;
 // Keys match the token/injector names used by loadAnalytics below.
 const PROVIDERS = ['posthog', 'umami', 'cloudflare'];
 
+function defaultStorage() {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 // storage defaults to localStorage, now defaults to Date.now(); both are
 // injectable so tests never touch real browser storage or the clock.
 function readConsent(storage, now) {
-  const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  const store = storage || defaultStorage();
   const nowMs = typeof now === 'number' ? now : Date.now();
   if (!store) return null;
   try {
@@ -114,7 +122,7 @@ function loadAnalytics(tokens, injectors, providers) {
 // cookie banner dispatches the 'jsm-cookie-consent' event.
 function createConsentGate(options) {
   const opts = options || {};
-  const storage = opts.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  const storage = opts.storage || defaultStorage();
   const now = typeof opts.now === 'function' ? opts.now : () => Date.now();
   const onAccept = typeof opts.onAccept === 'function' ? opts.onAccept : () => {};
   let firedOnce = false;
