@@ -25,6 +25,14 @@ Priority column: P0 critical, P1 high, P2 medium, P3 nice-to-have.
 
 ---
 
+## SHIPPED 2026-12-23
+
+| ID | Priority | Title | Why it mattered |
+|---|---|---|---|
+| T-108 | P3 | Add local Lo Más Fresh logo (`assets/logos/lomasfresh_logo.webp`) to `.app-icon-lf` card | Replaced monogram-only fallback with the real 112x112 WebP icon from `lo_mas_fresh/app/web/brand/app-icon-256.png` (1.3 KB), keeping the `LF` monogram behind it matching sibling product cards. |
+
+---
+
 ## SHIPPED 2026-07-13
 
 | ID | Priority | Title | Why it mattered |
@@ -77,7 +85,6 @@ Verified live after Cloudflare purge:
 | ID | Priority | Title | What you have to do |
 |---|---|---|---|
 | T-104 | P1 | Add a Cloudflare Cache Rule for `*.css?*` and `*.js?*` to restore edge caching | Right now CF returns `cf-cache-status: DYNAMIC` for versioned asset URLs because default CF rules bypass cache when a query string is present. In CF dashboard: Caching, Cache Rules, create a rule matching `(http.request.uri.path.extension in {"css" "js"})` with Eligible for cache, TTL 1 week. This shaves ~50 ms off cold CSS loads. Optional but easy. |
-| T-108 | P3 | The LF card for Lo Más Fresh now shows the `LF` monogram because the capdesis CDN does not host `lomasfresh_logo.webp` | Once lomasfresh has a real logo you want on the card, either upload it to `capdesis.com/images/products/` or drop the SVG under `assets/logos/` and swap the `<img>` back in. |
 
 ---
 
