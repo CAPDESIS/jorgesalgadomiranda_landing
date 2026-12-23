@@ -11,6 +11,7 @@ define('JSM_CONTACT_PROXY', true);
 $root = dirname(__DIR__);
 require $root . '/api/lib/bootstrap-env.php';
 require $root . '/api/lib/contact-validator.php';
+require $root . '/api/lib/rate-limit.php';
 require $root . '/api/lib/resend-mail.php';
 
 $failures = 0;
@@ -230,6 +231,66 @@ check('bad topic rejected', jsm_validate_contact_fields([
     'topic' => 'hacking',
     'message' => 'This message is long enough for validation.',
 ]) === 'Invalid topic');
+
+// Non-scalar / array inputs must fail validation without PHP warnings (#114).
+$arrayWarnings = [];
+set_error_handler(static function (int $errno, string $errstr) use (&$arrayWarnings): bool {
+    $arrayWarnings[] = $errstr;
+    return true;
+});
+$arrayResultName = jsm_validate_contact_fields([
+    'name' => ['Alice'],
+    'email' => 'jorge@example.com',
+    'topic' => 'other',
+    'message' => 'This message is long enough for validation.',
+]);
+$arrayResultCompany = jsm_validate_contact_fields([
+    'name' => 'Jorge Salgado',
+    'email' => 'jorge@example.com',
+    'company' => ['Capdesis'],
+    'topic' => 'other',
+    'message' => 'This message is long enough for validation.',
+]);
+$arrayResultEmail = jsm_validate_contact_fields([
+    'name' => 'Jorge Salgado',
+    'email' => ['jorge@example.com'],
+    'topic' => 'other',
+    'message' => 'This message is long enough for validation.',
+]);
+$arrayResultTopic = jsm_validate_contact_fields([
+    'name' => 'Jorge Salgado',
+    'email' => 'jorge@example.com',
+    'topic' => ['other'],
+    'message' => 'This message is long enough for validation.',
+]);
+$arrayResultMessage = jsm_validate_contact_fields([
+    'name' => 'Jorge Salgado',
+    'email' => 'jorge@example.com',
+    'topic' => 'other',
+    'message' => ['This message is long enough for validation.'],
+]);
+restore_error_handler();
+check('array fields rejected cleanly without warnings', $arrayWarnings === []
+    && $arrayResultName === 'Invalid name'
+    && $arrayResultCompany === 'Invalid company'
+    && $arrayResultEmail === 'Invalid email'
+    && $arrayResultTopic === 'Invalid topic'
+    && $arrayResultMessage === 'Invalid message',
+    implode('; ', $arrayWarnings));
+
+// Rate-limit GC removes expired .lock files while preserving fresh ones (#115).
+$gcDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'jsm-rl-gc-test-' . bin2hex(random_bytes(6));
+mkdir($gcDir, 0700, true);
+register_shutdown_function('jsm_test_remove_tree', $gcDir);
+$now = time();
+$expiredLock = $gcDir . DIRECTORY_SEPARATOR . '198.51.100.1.lock';
+$freshLock = $gcDir . DIRECTORY_SEPARATOR . '198.51.100.2.lock';
+file_put_contents($expiredLock, (string) ($now - 7200) . "\n");
+file_put_contents($freshLock, (string) $now . "\n");
+touch($expiredLock, $now - 7200);
+touch($freshLock, $now);
+$removed = jsm_contact_rate_limit_gc($gcDir, 3600, $now);
+check('rate-limit gc removes expired locks only', $removed === 1 && !file_exists($expiredLock) && file_exists($freshLock));
 
 // --- Resend config ---
 putenv('RESEND_API_KEY');

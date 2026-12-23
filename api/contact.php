@@ -115,16 +115,17 @@ if (jsm_turnstile_should_enforce()) {
 }
 
 $fields = [
-    'name' => trim((string) $_POST['name']),
-    'email' => strtolower(trim((string) $_POST['email'])),
-    'company' => trim((string) ($_POST['company'] ?? '')),
-    'topic' => trim((string) ($_POST['topic'] ?? '')),
-    'message' => trim((string) $_POST['message']),
-    'source_page' => trim((string) ($_POST['source_page'] ?? '/')),
-    'locale' => trim((string) ($_POST['locale'] ?? 'es')),
+    'name' => is_string($_POST['name'] ?? null) ? trim($_POST['name']) : '',
+    'email' => is_string($_POST['email'] ?? null) ? strtolower(trim($_POST['email'])) : '',
+    'company' => is_string($_POST['company'] ?? null) ? trim($_POST['company']) : '',
+    'topic' => is_string($_POST['topic'] ?? null) ? trim($_POST['topic']) : '',
+    'message' => is_string($_POST['message'] ?? null) ? trim($_POST['message']) : '',
+    'source_page' => is_string($_POST['source_page'] ?? null) ? trim($_POST['source_page']) : '/',
+    'locale' => is_string($_POST['locale'] ?? null) ? trim($_POST['locale']) : 'es',
 ];
 
-$subject = trim((string) ($_POST['subject'] ?? 'New lead from jorgesalgadomiranda.com'));
+$rawSubject = $_POST['subject'] ?? null;
+$subject = is_string($rawSubject) ? trim($rawSubject) : 'New lead from jorgesalgadomiranda.com';
 if ($fields['topic'] !== '') {
     $subject .= ' — ' . $fields['topic'];
 }

@@ -13,7 +13,11 @@ if (!defined('JSM_CONTACT_PROXY')) {
  */
 function jsm_validate_contact_fields(array $fields)
 {
-    $name = trim((string) ($fields['name'] ?? ''));
+    $rawName = $fields['name'] ?? '';
+    if (!is_string($rawName)) {
+        return 'Invalid name';
+    }
+    $name = trim($rawName);
     if ($name === '' || strlen($name) < 2 || strlen($name) > 80) {
         return 'Invalid name';
     }
@@ -21,23 +25,39 @@ function jsm_validate_contact_fields(array $fields)
         return 'Invalid name';
     }
 
-    $email = strtolower(trim((string) ($fields['email'] ?? '')));
+    $rawEmail = $fields['email'] ?? '';
+    if (!is_string($rawEmail)) {
+        return 'Invalid email';
+    }
+    $email = strtolower(trim($rawEmail));
     if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 120) {
         return 'Invalid email';
     }
 
-    $company = trim((string) ($fields['company'] ?? ''));
+    $rawCompany = $fields['company'] ?? '';
+    if (!is_string($rawCompany)) {
+        return 'Invalid company';
+    }
+    $company = trim($rawCompany);
     if (strlen($company) > 120) {
         return 'Invalid company';
     }
 
-    $topic = trim((string) ($fields['topic'] ?? ''));
+    $rawTopic = $fields['topic'] ?? '';
+    if (!is_string($rawTopic)) {
+        return 'Invalid topic';
+    }
+    $topic = trim($rawTopic);
     $allowedTopics = ['architecture', 'security', 'performance', 'costs', 'mobile', 'other', ''];
     if (!in_array($topic, $allowedTopics, true)) {
         return 'Invalid topic';
     }
 
-    $message = trim((string) ($fields['message'] ?? ''));
+    $rawMessage = $fields['message'] ?? '';
+    if (!is_string($rawMessage)) {
+        return 'Invalid message';
+    }
+    $message = trim($rawMessage);
     if (strlen($message) < 10 || strlen($message) > 2000) {
         return 'Invalid message';
     }
