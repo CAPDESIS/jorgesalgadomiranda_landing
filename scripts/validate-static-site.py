@@ -228,4 +228,49 @@ for button_page in [
         if btn_type not in {"button", "submit", "reset"}:
             fail(f"{button_page} contains a <button> without a valid explicit type attribute: {btn}")
 
+# Social metadata parity (#122): every HTML page must declare full OG/Twitter
+# tags, 404.html must not emit a self-referencing canonical, and index.html
+# must match its Spanish og:locale.
+REQUIRED_OG = ("og:type", "og:url", "og:title", "og:description", "og:locale", "og:image")
+REQUIRED_TWITTER = ("twitter:card", "twitter:title", "twitter:description", "twitter:image")
+for social_page in [
+    "index.html",
+    "404.html",
+    "legal/privacy.html",
+    "legal/terms.html",
+    "legal/cookies.html",
+    "cv/Jorge_Salgado_Miranda_CV_EN.html",
+    "cv/Jorge_Salgado_Miranda_CV_ES.html",
+]:
+    parsed = parse_html(social_page)
+    for prop in REQUIRED_OG:
+        tag = parsed.first("meta", property=prop)
+        if not tag or not tag.get("content", "").strip():
+            fail(f"{social_page} is missing required meta property={prop}.")
+    for name in REQUIRED_TWITTER:
+        tag = parsed.first("meta", name=name)
+        if not tag or not tag.get("content", "").strip():
+            fail(f"{social_page} is missing required meta name={name}.")
+
+parsed_404 = parse_html("404.html")
+if parsed_404.first("link", rel="canonical"):
+    fail("404.html must not declare a self-referencing canonical link.")
+robots_404 = parsed_404.first("meta", name="robots")
+if not robots_404 or "noindex" not in robots_404.get("content", ""):
+    fail("404.html must declare robots=noindex.")
+
+parsed_index = parse_html("index.html")
+if parsed_index.first("meta", property="og:locale").get("content") != "es_MX":
+    fail("index.html og:locale must be es_MX.")
+for tag_kind, attr, key in [
+    ("meta", "property", "og:title"),
+    ("meta", "property", "og:description"),
+    ("meta", "name", "twitter:title"),
+    ("meta", "name", "twitter:description"),
+]:
+    value = parsed_index.first(tag_kind, **{attr: key}).get("content", "")
+    for english_marker in ("Software Architect", "Audits & Consulting", "Senior Software", "CEO of Capdesis"):
+        if english_marker in value:
+            fail(f"index.html {key} mixes English copy ({english_marker!r}) with og:locale=es_MX: {value!r}")
+
 print("Static site validation OK")
