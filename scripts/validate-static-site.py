@@ -166,6 +166,22 @@ sm_ns = {
     "sm": "http://www.sitemaps.org/schemas/sitemap/0.9",
     "xhtml": "http://www.w3.org/1999/xhtml",
 }
+def git_history(*args: str) -> str:
+    result = subprocess.run(
+        ["git", "-C", str(GIT_ROOT), *args], capture_output=True, text=True, check=False
+    )
+    if result.returncode or not result.stdout.strip():
+        fail("Git history unavailable. Fetch full history to check sitemap.xml lastmod (#104).")
+    return result.stdout.strip()
+
+
+# Linked worktrees can share a shallow boundary on an unrelated branch.
+if git_history("rev-parse", "--is-shallow-repository") == "true":
+    boundaries = Path(git_history("rev-parse", "--path-format=absolute", "--git-path", "shallow"))
+    roots = set(git_history("rev-list", "--max-parents=0", "HEAD").splitlines())
+    if roots.intersection(boundaries.read_text(encoding="ascii").splitlines()):
+        fail("Git history is shallow for HEAD. Fetch full history to check sitemap.xml lastmod (#104).")
+
 sm_root = ET.fromstring(sitemap)
 for url_el in sm_root.findall("sm:url", sm_ns):
     loc = (url_el.findtext("sm:loc", default="", namespaces=sm_ns) or "").strip()
@@ -181,14 +197,8 @@ for url_el in sm_root.findall("sm:url", sm_ns):
         rel = loc[len(DOMAIN):] or "index.html"
         if not (ROOT / rel).is_file():
             fail(f"sitemap.xml references missing file {rel!r}.")
-        git_date_proc = subprocess.run(
-            ["git", "-C", str(GIT_ROOT), "log", "-1", "--format=%cs", "--", rel],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        git_date = git_date_proc.stdout.strip()
-        if git_date and (not re.match(r"^\d{4}-\d{2}-\d{2}$", lastmod) or lastmod < git_date):
+        git_date = git_history("log", "-1", "--format=%cs", "--", rel)
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", lastmod) or lastmod < git_date:
             fail(
                 f"sitemap.xml lastmod for {rel} is {lastmod!r}, older than last git commit {git_date} (#104)."
             )

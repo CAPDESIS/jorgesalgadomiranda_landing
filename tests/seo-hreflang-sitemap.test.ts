@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const ROOT = join(import.meta.dir, '..');
 const VALIDATOR = join(ROOT, 'scripts', 'validate-static-site.py');
@@ -45,13 +46,35 @@ describe('SEO hreflang/canonical (#102) and sitemap lastmod (#104)', () => {
     }
   });
 
+  test('requires file history instead of assigning a shallow checkout date to every page', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jsm-history-'));
+    try {
+      const missing = runValidator(ROOT, dir);
+      expect(missing.exitCode).not.toBe(0);
+      expect(missing.stderr.toString()).toContain('Git history unavailable');
+      const repo = join(dir, 'history');
+      const clone = Bun.spawnSync([
+        'git', 'clone', '--quiet', '--no-checkout', '--depth=1', pathToFileURL(ROOT).href, repo,
+      ]);
+      expect(clone.exitCode).toBe(0);
+      const shallow = runValidator(ROOT, repo);
+      expect(shallow.exitCode).not.toBe(0);
+      expect(shallow.stderr.toString()).toContain('shallow');
+      const fetch = Bun.spawnSync(['git', '-C', repo, 'fetch', '--quiet', '--unshallow', 'origin', 'HEAD']);
+      expect(fetch.exitCode).toBe(0);
+      expect(runValidator(ROOT, repo).exitCode).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 15000);
+
   test('fails when sitemap.xml lastmod lags behind git commit date (#104)', () => {
     const dir = makeSiteCopy();
     try {
       const smPath = join(dir, 'sitemap.xml');
       const xml = readFileSync(smPath, 'utf8').replace(
-        '<lastmod>2026-12-23</lastmod>',
-        '<lastmod>2026-06-29</lastmod>',
+        /<lastmod>[^<]+<\/lastmod>/,
+        '<lastmod>1970-01-01</lastmod>',
       );
       writeFileSync(smPath, xml, 'utf8');
       const res = runValidator(dir, ROOT);

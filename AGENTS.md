@@ -43,6 +43,8 @@ See the workspace root `AGENTS.md` for workspace defaults, [`README.md`](README.
 - **Public-repo runner policy:** Because `CAPDESIS/jorgesalgadomiranda_landing` is a **public** repository, every workflow (`ci.yml`, `test.yml`, `gitleaks.yml`, `release-policy.yml`, `deploy.yml`) MUST run on GitHub-hosted `ubuntu-latest` runners, never on self-hosted fleet runners (`CAPDESIS/CapLiving#525` containment; enforced by `tests/ci-hygiene.test.ts` and `.github/workflows/release-policy.yml`).
 - **Manual promotion only:** Production deploys run exclusively via `workflow_dispatch` on `.github/workflows/deploy.yml` with an exact 40-char `release_sha` on `origin/main` and `confirm_no_p0_p1_alerts=yes`. Automated gates (`scripts/deploy-gates.py`) verify green `CI`, `test`, and `gitleaks` push runs on `main` and a valid `/version.json` rollback point.
 
+For sitemap checks, use a complete Git checkout (fetch-depth 0 in CI). Set lastmod when a listed page changes. A batch promotion date alone does not change a page.
+
 ## Local commands
 
 ```bash
