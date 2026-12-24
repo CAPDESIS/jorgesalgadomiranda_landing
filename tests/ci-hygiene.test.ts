@@ -434,3 +434,58 @@ describe('CSP does not allowlist a host that does not resolve', () => {
     expect(read('index.html')).toContain('https://capdesis.com/images/');
   });
 })
+
+describe('main verdicts and PR supersession', () => {
+  type Workflow = {
+    name: string;
+    on: Record<string, unknown>;
+    concurrency: { group: string; 'cancel-in-progress': string };
+  };
+
+  // Interpret only the expressions used in these trusted workflows. Never
+  // evaluate arbitrary YAML as JS. Group comparisons are case-insensitive.
+  function run(w: Workflow, event: string, sha: string, pr = 0) {
+    const isPR = event === 'pull_request';
+    const ref = isPR ? 'refs/pull/' + pr + '/merge' : 'refs/heads/main';
+    const terms = new Map<string, string | boolean>([
+      ['github.workflow', w.name],
+      ['github.event_name', event],
+      ["github.event_name == 'pull_request' && github.head_ref || github.sha", isPR ? 'feature' : sha],
+      ["github.event_name == 'pull_request' && github.event.pull_request.number || github.sha", isPR ? String(pr) : sha],
+      ["github.event_name == 'pull_request'", isPR],
+      ["github.ref != 'refs/heads/main'", ref !== 'refs/heads/main'],
+    ]);
+    function expand(expression: string) {
+      const pieces = expression.split('${{');
+      return pieces.map((part, index) => {
+        if (!index) return part;
+        const [key, suffix] = part.split('}}');
+        if (suffix === undefined || !terms.has(key.trim())) throw new Error('Unknown expression in ' + w.name);
+        return String(terms.get(key.trim())) + suffix;
+      }).join('').toLowerCase();
+    }
+    return {
+      key: expand(w.concurrency.group),
+      cancel: expand(w.concurrency['cancel-in-progress']),
+    };
+  }
+
+  for (const file of ['test.yml', 'gitleaks.yml', 'ci.yml']) {
+    const w = Bun.YAML.parse(read('.github/workflows/' + file)) as Workflow;
+    test(file + ' keeps a verdict per push across configured events', () => {
+      expect(w.on).toHaveProperty('push');
+      const push = run(w, 'push', 'a');
+      expect(push.cancel).toBe('false');
+      const groups = Object.keys(w.on).map(event => run(w, event, 'a', 1).key);
+      groups.push(run(w, 'push', 'b').key);
+      expect(new Set(groups).size).toBe(groups.length);
+    });
+
+    test(file + ' supersedes only earlier commits of the same PR', () => {
+      const first = run(w, 'pull_request', 'a', 1);
+      expect(first.cancel).toBe('true');
+      expect(run(w, 'pull_request', 'b', 1).key).toBe(first.key);
+      expect(run(w, 'pull_request', 'a', 2).key).not.toBe(first.key);
+    });
+  }
+});
