@@ -34,7 +34,7 @@ See the workspace root `AGENTS.md` for workspace defaults, [`README.md`](README.
 
 ## Style and hygiene rules
 
-- **Zero em-dashes or en-dashes:** Never use em-dash (`U+2014`) or en-dash (`U+2013`) characters in code, JS, tests, copy, or Markdown documentation. Use ASCII `-` or `:` instead. `.github/workflows/test.yml` enforces this in `assets/js` and `tests`.
+- **Zero em-dashes or en-dashes (CI-enforced in `assets/js` and `tests`):** Avoid em-dash (`U+2014`) and en-dash (`U+2013`) characters in `assets/js/`, `tests/`, new code, and Markdown documentation; use ASCII `-` or `:` instead. `.github/workflows/test.yml` enforces this strictly in `assets/js` and `tests` (existing locked strings such as the `api/contact.php` email subject asserted by `scripts/test-contact-api.php` are preserved until intentionally migrated together).
 - **Single-source excludes & asset stamping:** Never maintain a second exclude list or manual asset-version list. Production excludes live in `.github/workflows/deploy.yml` (`exclude: |`) and are mirrored locally via `scripts/prune-excluded.py`; `?v=<sha[:7]>` cache-busting runs via `scripts/stamp-assets.py`.
 - **No secrets or real analytics tokens in git:** Keep `YOUR_UMAMI_WEBSITE_ID`, `YOUR_CF_BEACON_TOKEN`, and `YOUR_POSTHOG_KEY` placeholders in `index.html`; `deploy.yml` substitutes them at deploy time.
 
@@ -42,6 +42,8 @@ See the workspace root `AGENTS.md` for workspace defaults, [`README.md`](README.
 
 - **Public-repo runner policy:** Because `CAPDESIS/jorgesalgadomiranda_landing` is a **public** repository, every workflow (`ci.yml`, `test.yml`, `gitleaks.yml`, `release-policy.yml`, `deploy.yml`) MUST run on GitHub-hosted `ubuntu-latest` runners, never on self-hosted fleet runners (`CAPDESIS/CapLiving#525` containment; enforced by `tests/ci-hygiene.test.ts` and `.github/workflows/release-policy.yml`).
 - **Manual promotion only:** Production deploys run exclusively via `workflow_dispatch` on `.github/workflows/deploy.yml` with an exact 40-char `release_sha` on `origin/main` and `confirm_no_p0_p1_alerts=yes`. Automated gates (`scripts/deploy-gates.py`) verify green `CI`, `test`, and `gitleaks` push runs on `main` and a valid `/version.json` rollback point.
+
+For sitemap checks, use a complete Git checkout (fetch-depth 0 in CI). Set lastmod when a listed page changes. A batch promotion date alone does not change a page.
 
 ## Local commands
 

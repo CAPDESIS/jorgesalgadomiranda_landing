@@ -33,25 +33,28 @@ describe('Lo Más Fresh card logo (#107)', () => {
 
 describe('Stack tooltips keyboard and touch accessibility (#109)', () => {
   test('every one of the 36 stack tips has a unique id and matching focusable button', () => {
-    const blocks = [...HTML.matchAll(/<ul class="stack-list">([\s\S]*?)<\/ul>/g)];
-    expect(blocks.length).toBe(6);
+    const template = document.createElement('template');
+    template.innerHTML = HTML;
+    const page = template.content;
+    expect(page.querySelectorAll('ul.stack-list')).toHaveLength(6);
+    const tips = page.querySelectorAll('ul.stack-list span.stack-tip');
+    const buttons = page.querySelectorAll('ul.stack-list button.stack-row-btn');
+    expect(tips).toHaveLength(36);
+    expect(buttons).toHaveLength(36);
 
-    const tipIds = new Set<string>();
-    const describedBy: string[] = [];
-    for (const b of blocks) {
-      for (const t of b[1].matchAll(/<span class="stack-tip" id="([^"]+)" role="tooltip">/g)) {
-        expect(tipIds.has(t[1])).toBe(false);
-        tipIds.add(t[1]);
-      }
-      for (const btn of b[1].matchAll(/<button type="button" class="stack-row-btn" aria-describedby="([^"]+)" aria-expanded="false">/g)) {
-        describedBy.push(btn[1]);
-      }
+    const describedBy = new Set<string>();
+    for (const tip of tips) {
+      expect(tip.getAttribute('role')).toBe('tooltip');
+      expect(tip.id).not.toBe('');
+      expect(page.getElementById(tip.id)).toBe(tip);
+      const button = tip.closest('li')?.querySelector('button.stack-row-btn');
+      expect(button?.getAttribute('type')).toBe('button');
+      expect(button?.hasAttribute('disabled')).toBe(false);
+      expect(button?.getAttribute('aria-expanded')).toBe('false');
+      expect(button?.getAttribute('aria-describedby')).toBe(tip.id);
+      describedBy.add(tip.id);
     }
-    expect(tipIds.size).toBe(36);
-    expect(describedBy.length).toBe(36);
-    for (const id of describedBy) {
-      expect(tipIds.has(id)).toBe(true);
-    }
+    expect(describedBy.size).toBe(36);
     expect(CSS).toContain('.stack-list li.is-open .stack-tip');
     expect(CSS).toContain('.stack-row-btn:focus-visible');
     expect(CSS).toContain('min-height: 44px;');

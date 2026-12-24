@@ -13,9 +13,9 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 concurrency:
-  group: jsm-landing-ci-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  group: jsm-landing-ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
   # Never cancel the main verdict (fleet guard G2); stale PR runs may still cancel.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:
@@ -25,6 +25,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Sitemap lastmod needs each page's last change, including across a batch merge.
+          fetch-depth: 0
+          persist-credentials: false
       - name: Activate and verify preloaded Bun
         id: bun
         run: |

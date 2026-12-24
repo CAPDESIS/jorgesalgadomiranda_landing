@@ -35,7 +35,15 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 </head>
 <body class="legal-doc" data-origin="jsm">
-<main class="legal-main">
+<a href="#main" class="skip-link">Skip to content</a>
+<header class="aux-shell-bar">
+  <nav class="aux-shell-nav" aria-label="Legal navigation">
+    <a href="/">&larr; Home</a>
+    <a href="/#contact">Contact</a>
+  </nav>
+  <button type="button" id="theme-toggle" class="aux-theme-toggle" aria-pressed="false" aria-label="Switch to light mode">Light</button>
+</header>
+<main id="main" class="legal-main">
 
   <header>
     <h1>Privacy Notice</h1>
@@ -129,9 +137,27 @@
 
   <footer>
     <a href="/">← jorgesalgadomiranda.com</a>
-    <span><a href="terms.html">Terms</a> · <a href="cookies.html">Cookies</a></span>
+    <span><a href="terms.html">Terms</a> · <a href="cookies.html">Cookies</a> · <button type="button" class="aux-cookie-trigger" data-open-cookie-banner>Cookie settings</button></span>
   </footer>
 
 </main>
+<div class="aux-cookie-banner" id="cookie-banner" role="dialog" aria-modal="false" aria-live="polite" aria-labelledby="cookie-banner-title" aria-hidden="true">
+  <p class="aux-cookie-banner__title" id="cookie-banner-title">Privacy / Privacidad</p>
+  <p class="aux-cookie-banner__body">Analytics (PostHog, Umami, Cloudflare) only run after explicit consent. <a href="/legal/privacy.html">Privacy notice</a>.</p>
+  <div class="aux-cookie-banner__actions">
+    <button type="button" class="aux-cookie-banner__btn aux-cookie-banner__btn--primary" data-cookie-action="accept">Accept all</button>
+    <button type="button" class="aux-cookie-banner__btn" data-cookie-action="reject">Essentials only</button>
+    <button type="button" class="aux-cookie-banner__btn" id="cookie-configure" aria-expanded="false" aria-controls="cookie-prefs">Configure</button>
+  </div>
+  <div class="aux-cookie-banner__prefs" id="cookie-prefs" hidden>
+    <label><input type="checkbox" data-cookie-provider="posthog" /> PostHog</label>
+    <label><input type="checkbox" data-cookie-provider="umami" /> Umami</label>
+    <label><input type="checkbox" data-cookie-provider="cloudflare" /> Cloudflare Web Analytics</label>
+    <button type="button" class="aux-cookie-banner__btn aux-cookie-banner__btn--primary" data-cookie-action="save">Save choice</button>
+  </div>
+</div>
+<script src="/assets/js/consent.js"></script>
+<script src="/assets/js/cookie-banner.js"></script>
+<script src="/assets/js/aux-shell.js"></script>
 </body>
 </html>

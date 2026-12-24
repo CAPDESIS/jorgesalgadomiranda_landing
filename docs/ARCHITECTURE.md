@@ -45,8 +45,10 @@ busted, and reused more safely.
       <section id="about">…</section>
       <section id="experience">…</section>
       <section id="capdesis">…</section>
+      <section id="cases">…</section>
       <section id="stack">…</section>
       <section id="engineering">…</section>
+      <section id="oss">…</section>
       <section id="certifications">…</section>
       <section id="udemy">…</section>
       <section id="testimonials">…</section>
@@ -55,6 +57,9 @@ busted, and reused more safely.
     </main>
 
     <footer>…</footer>
+    <div id="welcome-modal">…</div>
+    <div id="nav-drawer">…</div>
+    <div id="cookie-banner">…</div>
 
     <script src="assets/i18n.js"></script>
     <script src="assets/js/i18n-utils.js"></script>
@@ -106,8 +111,8 @@ attached to `window` by the extracted files.
 4. **`assets/js/welcome-modal.js`**: modal timing/state helpers.
 5. **`assets/js/email-validation.js`**: disposable-domain list, regex, and the
    `validateEmail()` decision used by the contact form.
-6. **Main inline app IIFE**: runs on `DOMContentLoaded` and sets up the page
-   interactions below.
+6. **Main inline app IIFE**: runs synchronously at the end of `<body>` (no
+   `DOMContentLoaded` listener) and sets up the page interactions below.
 7. **`assets/js/cookie-banner.js` + trailing inline IIFE**: cookie-banner copy,
    persistence, and DOM event wiring.
 
@@ -118,7 +123,8 @@ Inside the main inline app IIFE, the landing initializes these behaviors:
 2. **Theme**: reads `localStorage.theme`, falls back to
    `prefers-color-scheme`, wires the toggle button, syncs `aria-pressed` and
    `aria-label` on each click.
-3. **Language**: reads `localStorage.lang`, falls back to
+3. **Language**: reads `?lang=es|en` from the URL first, then
+   `localStorage.lang` (via `try/catch` safe storage helpers), then
    `navigator.language` (truncated to `es`/`en`), iterates every
    `[data-i18n]` and sets `el.innerHTML = dict[k]`. Also updates
    `document.title` and `<meta name="description">`.
@@ -154,8 +160,10 @@ window.__I18N__ = I18N;
 
 Every translatable element carries `data-i18n="some.key"`. On language
 switch, the page iterates and sets `innerHTML` to the dict value. The HTML
-default text (between the open and close tag) is the EN copy, so the page
-renders correctly even if JavaScript fails or `localStorage` is unavailable.
+default text (between the open and close tag) is the EN copy, scroll reveals
+are hidden only after `html.js-reveal-ready` is added by JS, and `localStorage`
+reads/writes are guarded with `try/catch` so the page remains usable if
+JavaScript fails or storage is unavailable.
 
 The dictionaries are frozen so an attacker cannot mutate
 `window.__I18N__` from another script in the page.

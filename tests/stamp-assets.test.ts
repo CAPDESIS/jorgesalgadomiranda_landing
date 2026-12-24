@@ -127,11 +127,11 @@ describe('stamp-assets.py on a fixture tree', () => {
     for (const page of ['404.html', 'legal/privacy.html', 'legal/terms.html', 'legal/cookies.html']) {
       expect(read(root, page)).toContain(`href="/assets/styles.css?v=${TOKEN}"`);
     }
-    // 7 references in index.html + 1 in each of 4 stylesheet-only pages.
-    expect(out).toContain('11 reference(s) in 5 page(s)');
+    // 7 css/js + 1 font + 1 image in index.html + 1 in each of 4 stylesheet-only pages.
+    expect(out).toContain('13 reference(s) in 5 page(s)');
   });
 
-  test('changes nothing except the token on local css and js references', () => {
+  test('changes nothing except the token on local css, js, image and font references', () => {
     const root = scratch('bytes');
     writeTree(root, SITE);
     mustStamp(root);
@@ -142,9 +142,43 @@ describe('stamp-assets.py on a fixture tree', () => {
     expect(index).toContain('href="https://fonts.example.com/css?family=x"');
     expect(index).toContain('src="https://stats.example.com/script.js"');
     expect(index).toContain('src="//static.example.com/beacon.min.js"');
-    expect(index).toContain('href="fonts/geist.woff2"');
-    expect(index).toContain('src="assets/images/foto_perfil.png"');
+    expect(index).toContain(`href="fonts/geist.woff2?v=${TOKEN}"`);
+    expect(index).toContain(`src="assets/images/foto_perfil.png?v=${TOKEN}"`);
     expect(index).toContain('href="legal/privacy.html"');
+  });
+
+  test('stamps local images and CSS font url() with content hash so byte changes bust cache (#103)', () => {
+    const root = scratch('media-hash');
+    writeTree(root, {
+      'index.html': '<link rel="stylesheet" href="assets/styles.css">\n<img src="assets/brands/logo.webp">\n',
+      'assets/styles.css': "@font-face { src: url('../fonts/geist.woff2') format('woff2'); }\n",
+    });
+    mkdirSync(join(root, 'assets', 'brands'), { recursive: true });
+    mkdirSync(join(root, 'fonts'), { recursive: true });
+    writeFileSync(join(root, 'assets', 'brands', 'logo.webp'), Buffer.from('webp-v1'));
+    writeFileSync(join(root, 'fonts', 'geist.woff2'), Buffer.from('woff-v1'));
+
+    mustStamp(root, SHA);
+    const html1 = read(root, 'index.html');
+    const css1 = read(root, 'assets/styles.css');
+    const imgTok1 = html1.match(/assets\/brands\/logo\.webp\?v=([0-9a-f]{7})/)?.[1];
+    const fontTok1 = css1.match(/\.\.\/fonts\/geist\.woff2\?v=([0-9a-f]{7})/)?.[1];
+    expect(imgTok1).toBeTruthy();
+    expect(fontTok1).toBeTruthy();
+    // Content hash differs from the release SHA token.
+    expect(imgTok1).not.toBe(TOKEN);
+    expect(fontTok1).not.toBe(TOKEN);
+
+    // Same release SHA, mutated image/font bytes -> different ?v= tokens.
+    writeFileSync(join(root, 'assets', 'brands', 'logo.webp'), Buffer.from('webp-v2'));
+    writeFileSync(join(root, 'fonts', 'geist.woff2'), Buffer.from('woff-v2'));
+    mustStamp(root, SHA);
+    const imgTok2 = read(root, 'index.html').match(/assets\/brands\/logo\.webp\?v=([0-9a-f]{7})/)?.[1];
+    const fontTok2 = read(root, 'assets/styles.css').match(/\.\.\/fonts\/geist\.woff2\?v=([0-9a-f]{7})/)?.[1];
+    expect(imgTok2).toBeTruthy();
+    expect(fontTok2).toBeTruthy();
+    expect(imgTok2).not.toBe(imgTok1);
+    expect(fontTok2).not.toBe(fontTok1);
   });
 
   test('does not stamp references that are not tags: comments and script strings', () => {

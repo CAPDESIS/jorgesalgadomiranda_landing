@@ -83,7 +83,7 @@ feel incoherent.
 | Hover on an editorial card (eng-card, case-card) | Top border accent line grows from 48px to 100%. Heading color shifts to accent. No translate. |
 | Hover on a nav-style row (oss-card, contact-link) | Padding-left shifts by 6-8px. Border top color becomes accent. No translate. |
 | Active/press on any button | `scale(0.96-0.97)` for 80ms. |
-| Focus visible | 2px outline in `var(--accent)` with 2px offset. Applied globally in `styles.css`. |
+| Focus visible | 2px outline in `var(--accent)` with 3px offset (`4px` on `.btn`, `.nav-links a`, `.toggle`; `2px` on `.stack-row-btn`). Applied globally in `styles.css`. |
 | Reveal on scroll | `data-reveal` observer fades in + translates Y, 0.7s cubic-bezier. |
 | Caret inside text fields | Accent color (browser default respects `caret-color` if set). |
 
@@ -132,7 +132,7 @@ transitions on every animated component.
 | `.toggle` | Nav language/theme | Border `var(--accent)`, text `var(--fg)` | (no press) |
 | `.form-submit` | Contact submit | Background shift to `var(--accent)` | `scale(0.96)` |
 
-All buttons use `border-radius: 999px`, `font-size: 14px`, `font-weight: 500`.
+Most buttons use `border-radius: 999px`, `font-size: 14px`, `font-weight: 500`; exceptions are `.form-submit` and `.cal-cta` (`border-radius: 10px`) and `.cookie-banner-btn` (`border-radius: 8px`).
 
 ### Cards
 
@@ -143,7 +143,7 @@ All buttons use `border-radius: 999px`, `font-size: 14px`, `font-weight: 500`.
 | `.eng-card` | Engineering practice | Top border line grows 48px to 100%, heading goes accent |
 | `.case-card` | Cases section | Same as eng-card |
 | `.oss-card` | Open source row | Padding-left shift 8px, top border accent |
-| `.contact-tier-card` | Contact Cal.com tier | No hover lift, accent border on `:hover` |
+| `.contact-tier` | Contact Cal.com tier | `border-left: 2px solid var(--accent); background: none` (no enclosing card border) |
 
 All share: `border-radius: 16px` (cards) or `0` (editorial rows),
 `background: var(--bg-elev)`, `border: 1px solid var(--border)`.
