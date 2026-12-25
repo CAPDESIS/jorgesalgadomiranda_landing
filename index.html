@@ -351,7 +351,7 @@
           <span data-i18n="hero.cta1">Let's talk</span>
           <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
         </a>
-        <a href="cv/Jorge_Salgado_Miranda_CV_EN.html" class="btn btn-ghost" data-magnetic target="_blank" rel="noopener noreferrer">
+        <a href="cv/Jorge_Salgado_Miranda_CV_ES.html" data-href-es="cv/Jorge_Salgado_Miranda_CV_ES.html" data-href-en="cv/Jorge_Salgado_Miranda_CV_EN.html" class="btn btn-ghost" data-magnetic target="_blank" rel="noopener noreferrer">
           <span data-i18n="hero.cta2">Download CV</span>
           <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
         </a>
@@ -1692,7 +1692,7 @@
             <span class="test-meta">
               <span class="test-name" data-i18n="test.theme.label">Recurring theme</span>
               <span class="test-sep">/</span>
-              <span>Udemy · 4.5 instructor rating</span>
+              <span data-i18n="test.meta3">Udemy · 4.6 instructor rating</span>
             </span>
             <span class="test-source" data-i18n="test.src3">Pattern in Udemy 5-star reviews, 3,996 student reviews across the catalog, 4.6 instructor rating</span>
           </figcaption>
@@ -2107,6 +2107,11 @@
     document.querySelectorAll('[data-i18n]').forEach(el => {
       const k = el.getAttribute('data-i18n');
       if (dict[k] !== undefined) el.innerHTML = subYears(dict[k]);
+    });
+    // Links that point to a per-language document (the hero CV button).
+    document.querySelectorAll('[data-href-es][data-href-en]').forEach(el => {
+      const target = el.getAttribute('data-href-' + safeLang);
+      if (target) el.setAttribute('href', target);
     });
     document.querySelectorAll('[data-i18n-aria]').forEach(el => {
       const k = el.getAttribute('data-i18n-aria');
