@@ -89,6 +89,12 @@ describe('hero "Download CV" button follows the page language', () => {
     expect(heroCv().getAttribute('href')).toBe(CV_EN);
   });
 
+  test('the href shipped in the HTML (before any script runs) is already the Spanish CV', () => {
+    const source = new DOMParser().parseFromString(indexHtml, 'text/html');
+    const link = source.querySelector('[data-i18n="hero.cta2"]')!.closest('a')!;
+    expect(link.getAttribute('href')).toBe(CV_ES);
+  });
+
   test('both CV paths stay in the HTML as full paths so the static link check sees them', () => {
     mountIndex('es');
     const a = heroCv();
