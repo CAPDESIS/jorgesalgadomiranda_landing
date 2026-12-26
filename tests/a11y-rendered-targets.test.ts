@@ -35,6 +35,12 @@ function mount(page: string, width: number) {
 /** The smallest box the cascade guarantees for an element on one axis. */
 function floor(window: Window, el: any, axis: 'width' | 'height'): number {
   const style = window.getComputedStyle(el);
+  // Browsers ignore width and height on an inline link or label, unless its
+  // parent is flex or grid. happy-dom reports '' for their default `inline`.
+  if (/^(A|LABEL)$/.test(el.tagName) && /^(inline)?$/.test(style.display)) {
+    const parent = window.getComputedStyle(el.parentElement).display;
+    if (!/flex|grid/.test(parent)) return 0;
+  }
   const fixed = parseFloat(style.getPropertyValue(axis)) || 0;
   const min = parseFloat(style.getPropertyValue(`min-${axis}`)) || 0;
   return Math.max(fixed, min);
@@ -100,6 +106,17 @@ describe('controls keep a 44px target at every breakpoint (#100)', () => {
         ['.aux-shell-footer a', BOTH],
       ]),
     ).toEqual([]);
+  });
+
+  // [data-magnetic] turns the button into a flex box, where `place-items`
+  // no longer centers the icon on the horizontal axis.
+  test('home: the theme icon stays centered in its button', () => {
+    for (const width of WIDTHS) {
+      const window = mount('index.html', width);
+      const style = window.getComputedStyle(window.document.querySelector('#theme-toggle')!);
+      expect(style.getPropertyValue('justify-content')).toBe('center');
+      window.happyDOM.abort();
+    }
   });
 
   // Taller rows must not push the top of a fixed banner off a short screen.

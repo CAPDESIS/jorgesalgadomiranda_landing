@@ -285,7 +285,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 [data-lang="es"] [data-lang-label] { color: var(--fg); font-weight: 600; }
 [data-lang="en"] [data-lang-label-alt] { color: var(--fg); font-weight: 600; }
 
-.toggle-theme { padding: 8px; width: 44px; height: 44px; display: grid; place-items: center; }
+.toggle-theme { padding: 8px; width: 44px; height: 44px; display: grid; place-items: center; justify-content: center; }
 .toggle-theme svg { transition: transform 0.4s cubic-bezier(.2, .8, .2, 1), opacity 0.3s; }
 [data-theme="dark"] .icon-sun { display: none; }
 [data-theme="light"] .icon-moon { display: none; }
