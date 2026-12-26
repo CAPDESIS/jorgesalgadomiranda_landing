@@ -49,7 +49,7 @@ function buildConsentRecord(accepted, now) {
 function normalizeProviders(input) {
   const source = (input && typeof input === 'object') ? input : {};
   const out = {};
-  for (var i = 0; i < PROVIDERS.length; i += 1) {
+  for (let i = 0; i < PROVIDERS.length; i += 1) {
     out[PROVIDERS[i]] = source[PROVIDERS[i]] === true;
   }
   return out;

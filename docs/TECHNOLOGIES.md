@@ -115,7 +115,7 @@ hotlinks or missing local files.
 Every translatable string lives in two places: an `<element data-i18n="key">`
 in the HTML, and the same `key` inside both `I18N.en` and `I18N.es`. The
 EN dict is the source of truth; the HTML default text matches it.
-`scripts/validate-static-site.py` verifies 343/343 key parity.
+`scripts/validate-static-site.py` verifies 393/393 key parity.
 
 ### CSS naming
 BEM-ish: `.section-name`, `.section-name-element`, `.section-name-element--modifier`.
@@ -129,7 +129,7 @@ and `html[data-surface="aux"]`.
 - Immediately frozen objects for `window.__I18N__`
 - Explicit `null`-checks before touching DOM nodes that may not exist on
   every page
-- Zero em-dashes (`U+2014`) or en-dashes (`U+2013`) in `assets/js/` and `tests/`, enforced in CI (`api/contact.php` retains its locked email subject contract tested by `scripts/test-contact-api.php`)
+- Zero em-dashes (`U+2014`) or en-dashes (`U+2013`) in `assets/js/`, `tests/`, `api/`, `scripts/` and `.env.example`, enforced in CI by `test.yml`
 
 ## Outside the runtime
 

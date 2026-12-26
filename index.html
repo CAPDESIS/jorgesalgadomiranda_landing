@@ -2879,6 +2879,8 @@
     bottom: 16px;
     z-index: 180;
     max-width: 560px;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
     margin: 0 auto;
     padding: 18px 20px;
     border-radius: 14px;
@@ -2925,6 +2927,7 @@
   }
   .cookie-banner-btn {
     appearance: none;
+    min-height: 44px;
     border: 1px solid var(--border);
     background: transparent;
     color: var(--fg-muted);
@@ -2976,7 +2979,8 @@
   }
   .cookie-prefs-row {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
+    min-height: 44px;
     gap: 10px;
     cursor: pointer;
     color: var(--fg-muted);
@@ -2985,7 +2989,6 @@
   .cookie-prefs-row input[type="checkbox"] {
     width: 18px;
     height: 18px;
-    margin-top: 1px;
     flex-shrink: 0;
     accent-color: var(--accent);
     cursor: pointer;

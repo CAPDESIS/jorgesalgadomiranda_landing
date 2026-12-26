@@ -53,7 +53,7 @@ def main() -> None:
         secrets["RESEND_TO"] = "jorgesalgadomiranda@protonmail.com"
 
     body = (
-        "<?php\n// Generated at deploy — do not commit.\nreturn "
+        "<?php\n// Generated at deploy. Do not commit.\nreturn "
         + render_php_array(secrets)
         + ";\n"
     )
