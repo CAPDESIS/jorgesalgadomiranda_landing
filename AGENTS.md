@@ -25,7 +25,7 @@ See the workspace root `AGENTS.md` for workspace defaults, [`README.md`](README.
 
 ## Architecture and runtime notes
 
-- **Frontend:** zero-build static `index.html`, `404.html`, `legal/*.html`, `cv/*.html`, `assets/styles.css`, `assets/i18n.js` (343 ES/EN keys in parity), and browser modules under `assets/js/`.
+- **Frontend:** zero-build static `index.html`, `404.html`, `legal/*.html`, `cv/*.html`, `assets/styles.css`, `assets/i18n.js` (393 ES/EN keys in parity), and browser modules under `assets/js/`.
 - **Contact backend (`PHP 8.4+`):** `api/contact.php` + `api/lib/{bootstrap-env,contact-validator,rate-limit,turnstile,resend-mail}.php`.
   - **Resend is the only mail transport** (fleet policy; no SMTP fallback). Returns `503` fail-closed if `RESEND_API_KEY` or `RESEND_FROM` is missing.
   - Includes honeypot (`botcheck`), file-backed per-IP rate limiting (`429`), field/disposable-domain validation (`400`), and optional Cloudflare Turnstile verification (`400`/`403`, enforced automatically when `TURNSTILE_SECRET_KEY` is present in env or `api/secrets.php`).
