@@ -6,13 +6,18 @@ The site is hosted on Hostinger and deploys through one controlled FTP/FTPS path
 2. **Manual recovery fallback** from a developer machine via `RELEASE_SHA=<40-char-main-sha> bun run deploy` (`scripts/deploy.sh`), only when GitHub Actions is unavailable.
 
 Both paths stamp asset URLs through one script, `scripts/stamp-assets.py`:
-every local `.css`, `.js`, and `.mjs` reference in every deployed page gets
-`?v=<release SHA[:7]>`, and the run fails if any is left bare. The origin
-ignores the query and Cloudflare keeps the first copy it fetches for the 7-day
-CSS and JS `Expires`, so a reference that ships without a token keeps old bytes
-cached. Nothing is listed by hand: a new page or script is covered when it is
-added. `tests/stamp-assets.test.ts` runs both paths against a throwaway release
-and fails on any bare reference.
+every local `.css`, `.js`, and `.mjs` reference gets `?v=<release SHA[:7]>`,
+every local image and font gets `?v=<SHA-256 of the file[:7]>`, and the run
+fails if any is left bare. References are read from `href`, `src`, `srcset`,
+`imagesrcset`, `<meta content>`, JSON-LD, inline `<style>` and `.css` files. The
+origin ignores the query and Cloudflare keeps the first copy it fetches for the
+whole `Expires` (7 days for CSS and JS, 180 days for images, one year for
+fonts), so a reference that ships without a token keeps old bytes cached.
+Nothing is listed by hand: a new page or asset is covered when it is added.
+`tests/stamp-assets.test.ts` runs both paths against a throwaway release and
+fails on any bare reference. The post-deploy smoke also downloads a sample of
+images and one font under their `?v=` and compares them byte for byte with the
+release.
 
 Both paths also share a single exclude definition (`exclude: |` in
 `.github/workflows/deploy.yml`): `scripts/deploy.sh` invokes
@@ -63,7 +68,7 @@ Automated flow on `ubuntu-latest` (`environment: production`, `concurrency: depl
 3. **Run release tests**: sets up Bun `1.4.5`, runs `bun install --frozen-lockfile` and `bun test --coverage`.
 4. **Preflight & integrity checks**: sanitizes `FTP_HOST`, checks DNS/IP resolution, and runs `scripts/check-asset-integrity.py` + Zyrosite hotlink grep.
 5. **Stamp, version marker, and token inject**:
-   - Runs `scripts/stamp-assets.py` (from `origin/main`) to append `?v=<SHA[:7]>` to all local `.css`/`.js`/`.mjs` references.
+   - Runs `scripts/stamp-assets.py` (from `origin/main`) to append `?v=<SHA[:7]>` to all local `.css`/`.js`/`.mjs` references and a content hash to all local image and font references.
    - Runs `scripts/write-version-json.py` to generate `version.json` with `sha`.
    - Substitutes configured `UMAMI_WEBSITE_ID`, `CF_BEACON_TOKEN`, and `PUBLIC_POSTHOG_KEY` in `index.html`, and generates `api/secrets.php` via `scripts/write-contact-secrets.py` when `RESEND_API_KEY` is set.
    - Verifies `index.html` references `/api/contact.php` (never Web3Forms) and `api/contact.php` is present.

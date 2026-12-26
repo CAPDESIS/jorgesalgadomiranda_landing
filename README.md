@@ -199,7 +199,7 @@ jorgesalgadomiranda_landing/
 │   ├── validate-static-site.py          Static HTML, SEO, i18n parity, and contact contract validator
 │   ├── check-local-assets.py            Verifies local asset paths referenced in HTML
 │   ├── check-asset-integrity.py         Blocks Zyro CDN regressions and missing assets
-│   ├── stamp-assets.py                  Appends ?v=<SHA[:7]> to local css/js/mjs refs (both deploy paths)
+│   ├── stamp-assets.py                  Appends ?v= to local css/js/image/font refs (both deploy paths)
 │   ├── write-version-json.py            Writes version.json release SHA marker
 │   ├── write-contact-secrets.py         Generates api/secrets.php from RESEND_* env vars at deploy
 │   ├── deploy-gates.py                  CI green-run polling (ci-wait) and /version.json rollback check
