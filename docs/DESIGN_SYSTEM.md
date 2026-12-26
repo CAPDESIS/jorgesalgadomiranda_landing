@@ -221,7 +221,7 @@ Primary breakpoints, from widest:
 | 620 | Nav brand text hides. |
 | 600 | Tech-strip from 10 columns to 3. |
 | 480 | Kicker font drops. Panel body switches to `pre-wrap`. |
-| 440 | Nav paddings tighten further, toggles shrink. |
+| 440 | Nav paddings tighten further. Toggles keep their 44px target. |
 
 When adding responsive rules, prefer one of the above values. Do not
 introduce ad-hoc breakpoints like `@media (max-width: 777px)`.
