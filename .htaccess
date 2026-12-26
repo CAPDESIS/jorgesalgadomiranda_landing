@@ -95,6 +95,17 @@
   RewriteRule ^api/lib/ - [F,L]
 </IfModule>
 
+# -------- Leftovers of an old, badly nested deploy --------
+# The server still holds an April copy of the whole site in a public_html/
+# folder inside the real document root (also named public_html), plus
+# Hostinger's default.php. The upload action does not know those files and never
+# deletes them. These match the requested URL, never the path on disk, so the
+# root of the site is not touched. mod_alias on purpose: if the old copy carries
+# its own .htaccess with RewriteEngine On, Apache drops the parent's rewrite
+# rules there, but it still applies the parent's RedirectMatch.
+RedirectMatch 404 ^/public_html(/|$)
+RedirectMatch 404 ^/default\.php$
+
 # -------- Gzip / Brotli (Hostinger supports both; mod_deflate is safest) --------
 <IfModule mod_deflate.c>
   AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json image/svg+xml image/x-icon application/xml text/xml
