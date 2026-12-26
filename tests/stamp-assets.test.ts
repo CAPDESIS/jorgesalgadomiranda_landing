@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, posix } from 'node:path';
 import {
   cleanupScratch,
   extractRun,
@@ -11,6 +12,7 @@ import {
   ROOT,
   scratch,
   shippedPages,
+  trackedFiles,
   writeTree,
 } from './support/release';
 
@@ -396,20 +398,6 @@ describe('both deploy paths stamp through the shared script', () => {
     expect(unstamped(captured, uploaded, release.sha.slice(0, 7))).toEqual([]);
   });
 
-  function runWorkflowStep(work: string, sha: string): void {
-    const harness = join(scratch('step'), 'step.sh');
-    writeFileSync(harness, extractRun('.github/workflows/deploy.yml', 'Cache-bust asset URLs'));
-    const proc = Bun.spawnSync(['bash', '-e', harness], {
-      cwd: work,
-      env: { ...GIT_ENV, SHA: sha, RUNNER_TEMP: scratch('runner-temp') },
-      stdout: 'pipe',
-      stderr: 'pipe',
-    });
-    if (proc.exitCode !== 0) {
-      throw new Error(`workflow step exited ${proc.exitCode}: ${proc.stderr.toString()}${proc.stdout.toString()}`);
-    }
-  }
-
   test('the deploy.yml cache-bust step stamps every local css and js reference in the release tree', () => {
     const { work, sha, pages } = makeRelease();
     runWorkflowStep(work, sha);
@@ -438,3 +426,141 @@ describe('both deploy paths stamp through the shared script', () => {
     expect(step.includes('sed -i')).toBe(false);
   });
 });
+
+// #103. Images are cached for 180 days and fonts for a year, immutable
+// (.htaccess), so a file replaced under the same path stays invisible unless its
+// URL changes. Stamping href and src was not enough: a browser that reads the
+// portrait from <source srcset> or a CV font from an inline <style> kept the old
+// bytes, and so did every social and structured data crawler.
+
+const MEDIA_FILE = /\.(png|jpe?g|webp|svg|avif|ico|woff2?)$/i;
+
+// Independent oracle: any run of characters that names an image or font file,
+// wherever it sits (attribute, srcset, meta content, JSON-LD, inline or external
+// CSS, script string). Comments are dropped first; other origins do not count.
+function localMediaRefs(text: string): string[] {
+  const visible = text.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const tokens = visible.match(/[^\s"'()<>,=]+\.(?:png|jpe?g|webp|svg|avif|ico|woff2?)(?:\?v=[^\s"'()<>,]*)?/gi) ?? [];
+  return tokens.filter((url) => {
+    const own = /^https:\/\/(www\.)?jorgesalgadomiranda\.com\//.test(url);
+    return own || !(url.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(url));
+  });
+}
+
+function fileBehind(owner: string, url: string): string {
+  const path = url.split('#')[0].split('?')[0].replace(/^https:\/\/(www\.)?jorgesalgadomiranda\.com/, '');
+  return path.startsWith('/') ? path.slice(1) : posix.join(posix.dirname(owner), path);
+}
+
+function contentToken(root: string, rel: string): string {
+  return createHash('sha256').update(readFileSync(join(root, rel))).digest('hex').slice(0, 7);
+}
+
+describe('images and fonts get a URL that follows their bytes (#103)', () => {
+  test('every local image and font reference in every shipped page and stylesheet carries its content hash', () => {
+    const root = scratch('media-all');
+    const shipped = trackedFiles().filter((rel) => !/^(docs|tests|scripts|audits|specs)\//.test(rel));
+    for (const rel of shipped) {
+      mkdirSync(dirname(join(root, rel)), { recursive: true });
+      cpSync(join(ROOT, rel), join(root, rel));
+    }
+    mustStamp(root);
+
+    let seen = 0;
+    const bare: string[] = [];
+    for (const owner of shipped.filter((rel) => /\.(html|css|js)$/.test(rel))) {
+      for (const url of localMediaRefs(read(root, owner))) {
+        const file = fileBehind(owner, url);
+        expect({ owner, url, exists: existsSync(join(root, file)) }).toEqual({ owner, url, exists: true });
+        seen += 1;
+        if (!url.endsWith(`?v=${contentToken(root, file)}`)) bare.push(`${owner}: ${url}`);
+      }
+    }
+    expect(bare).toEqual([]);
+    // The oracle really looked: index alone has more than 50 local media refs.
+    expect(seen).toBeGreaterThan(80);
+  });
+
+  test('srcset candidates, social metadata, JSON-LD and inline styles are rewritten and nothing else is', () => {
+    const root = scratch('media-forms');
+    const page = [
+      '<link rel="preload" as="image" imagesrcset="img/a.png 1x, img/b.png 2x">',
+      '<meta property="og:image" content="https://jorgesalgadomiranda.com/img/a.png">',
+      '<meta name="description" content="Replace logo.png and https://jorgesalgadomiranda.com/img/a.png">',
+      '<meta name="twitter:image" content="https://example.com/img/a.png">',
+      '<script type="application/ld+json">{"image": "https://jorgesalgadomiranda.com/img/a.png", "url": "https://jorgesalgadomiranda.com/", "name": "a.png"}</script>',
+      '<style>@font-face { src: url("fonts/f.woff2"); } .x { mask: url(#m); }</style>',
+      '<picture><source srcset="img/a.png, img/b.png 2x, https://example.com/c.png 3x"><img src="img/a.png"></picture>',
+      "<script>const s = '<style>url(img/b.png)</style>';</script>",
+      '<link rel="stylesheet" href="styles.css">',
+      '',
+    ].join('\n');
+    writeTree(root, { 'index.html': page, 'styles.css': '', 'img/a.png': 'a', 'img/b.png': 'b', 'fonts/f.woff2': 'f' });
+    mustStamp(root);
+
+    const a = contentToken(root, 'img/a.png');
+    const b = contentToken(root, 'img/b.png');
+    const f = contentToken(root, 'fonts/f.woff2');
+    const stamped = read(root, 'index.html');
+    expect(stamped).toContain(`imagesrcset="img/a.png?v=${a} 1x, img/b.png?v=${b} 2x"`);
+    expect(stamped).toContain(`<meta property="og:image" content="https://jorgesalgadomiranda.com/img/a.png?v=${a}">`);
+    expect(stamped).toContain(`"image": "https://jorgesalgadomiranda.com/img/a.png?v=${a}", "url": "https://jorgesalgadomiranda.com/", "name": "a.png"`);
+    expect(stamped).toContain(`url("fonts/f.woff2?v=${f}"); } .x { mask: url(#m); }`);
+    expect(stamped).toContain(`srcset="img/a.png?v=${a}, img/b.png?v=${b} 2x, https://example.com/c.png 3x"`);
+    // Untouched: prose, another origin, and a string inside a script.
+    expect(stamped).toContain('content="Replace logo.png and https://jorgesalgadomiranda.com/img/a.png"');
+    expect(stamped).toContain('content="https://example.com/img/a.png"');
+    expect(stamped).toContain("<script>const s = '<style>url(img/b.png)</style>';</script>");
+
+    const once = stamped;
+    mustStamp(root);
+    expect(read(root, 'index.html')).toBe(once);
+  });
+
+  test('a release that changes an image or a font serves it under a new URL from every place that names it', () => {
+    const urls = (extra: Record<string, string>) => {
+      const release = makeRelease(extra);
+      runWorkflowStep(release.work, release.sha);
+      const index = read(release.work, 'index.html');
+      const cv = read(release.work, 'cv/Jorge_Salgado_Miranda_CV_EN.html');
+      const css = read(release.work, 'assets/styles.css');
+      const pick = (text: string, pattern: RegExp) => text.match(pattern)?.[1] ?? 'no match';
+      return {
+        srcset: pick(index, /srcset="(assets\/images\/foto_perfil\.webp[^"]*)"/),
+        ogImage: pick(index, /property="og:image" content="([^"]*)"/),
+        twitterImage: pick(index, /name="twitter:image" content="([^"]*)"/),
+        jsonLd: pick(index, /"image": "([^"]*)"/),
+        cvFont: pick(cv, /url\('(\.\.\/fonts\/geist\.woff2[^']*)'\)/),
+        cssFont: pick(css, /url\('(\.\.\/fonts\/geist\.woff2[^']*)'\)/),
+        untouched: pick(index, /src="(assets\/brands\/paypal\.svg[^"]*)"/),
+      };
+    };
+    const before = urls({});
+    const after = urls({
+      'assets/images/foto_perfil.webp': 'new portrait',
+      'og.png': 'new card',
+      'fonts/geist.woff2': 'new font',
+    });
+    for (const key of ['srcset', 'ogImage', 'twitterImage', 'jsonLd', 'cvFont', 'cssFont'] as const) {
+      expect({ key, url: before[key] }).toEqual({ key, url: expect.stringMatching(/\?v=[0-9a-f]{7}$/) });
+      expect({ key, url: after[key] }).toEqual({ key, url: expect.stringMatching(/\?v=[0-9a-f]{7}$/) });
+      expect({ key, moved: after[key] !== before[key] }).toEqual({ key, moved: true });
+    }
+    expect(before.untouched).toMatch(/\?v=[0-9a-f]{7}$/);
+    expect(after.untouched).toBe(before.untouched);
+  });
+});
+
+function runWorkflowStep(work: string, sha: string): void {
+  const harness = join(scratch('step'), 'step.sh');
+  writeFileSync(harness, extractRun('.github/workflows/deploy.yml', 'Cache-bust asset URLs'));
+  const proc = Bun.spawnSync(['bash', '-e', harness], {
+    cwd: work,
+    env: { ...GIT_ENV, SHA: sha, RUNNER_TEMP: scratch('runner-temp') },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  if (proc.exitCode !== 0) {
+    throw new Error(`workflow step exited ${proc.exitCode}: ${proc.stderr.toString()}${proc.stdout.toString()}`);
+  }
+}
