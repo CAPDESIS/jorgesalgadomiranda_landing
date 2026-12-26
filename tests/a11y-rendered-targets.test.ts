@@ -131,3 +131,16 @@ describe('controls keep a 44px target at every breakpoint (#100)', () => {
     });
   }
 });
+
+describe('404 page keeps its own heading layout (#99)', () => {
+  test('the home page .hero grid does not split the error number', () => {
+    const window = mount('404.html', 1280);
+    const heading = window.document.querySelector('h1.hero')!;
+    const style = window.getComputedStyle(heading);
+    expect(heading.textContent).toBe('404');
+    expect(style.getPropertyValue('display')).toBe('block');
+    expect(parseFloat(style.getPropertyValue('min-height'))).toBe(0);
+    expect(parseFloat(style.getPropertyValue('padding-top'))).toBe(0);
+    window.happyDOM.abort();
+  });
+});

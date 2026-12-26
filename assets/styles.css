@@ -3108,6 +3108,13 @@ body.page-404 .eyebrow {
 }
 
 body.page-404 .hero {
+  /* The home page .hero (grid, tall padding) must not apply here: it put
+     each digit of "404" on its own row. */
+  display: block;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
   font-family: var(--font-serif);
   font-style: italic;
   font-weight: 400;
