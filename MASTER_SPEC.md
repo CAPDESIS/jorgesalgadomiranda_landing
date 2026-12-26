@@ -76,7 +76,7 @@ Full baseline command-level records are maintained in [`specs/001-ecosystem-doc-
 
 | scope | command | status | summary |
 |-------|---------|--------|---------|
-| `web` | `bun run lint && bun run build` (`python3 scripts/validate-static-site.py`) | `pass` | `Static site validation OK` (canonical, hreflang, JSON-LD, 343-key ES/EN parity, `/api/contact.php` contract). |
+| `web` | `bun run lint && bun run build` (`python3 scripts/validate-static-site.py`) | `pass` | `Static site validation OK` (canonical, hreflang, JSON-LD, 393-key ES/EN parity, `/api/contact.php` contract). |
 | `web` | `bun run check:assets && bun run test:assets` | `pass` | Local `assets/` refs verified and zero Zyro CDN hotlinks. |
 | `web` | `bun test --coverage` | `pass` | All 21 Bun test suites pass above the 85% coverage gate in `bunfig.toml`. |
 | `php` | `bun run test:contact` (`php scripts/test-contact-api.php`) | `pass` | Validator, Resend config, Turnstile, rate-limit, and HTTP contract tests pass against mocked Resend. |
