@@ -18,14 +18,14 @@ Most portfolio templates stop at "hero + projects + contact form". This
 one is a complete launch kit with things that are rarely considered on
 other personal sites:
 
-- **Zero build step, zero JS framework.** One `index.html` (~187 KB,
-  3,073 lines) plus `assets/styles.css`, `assets/i18n.js`, small browser
+- **Zero build step, zero JS framework.** One `index.html`
+  plus `assets/styles.css`, `assets/i18n.js`, small browser
   modules under `assets/js/` (some inline JS/CSS remains), and
   self-hosted woff2 fonts. No bundler, no framework, no Node server
   runtime. Ships as static files plus a lightweight PHP contact proxy
   over FTPS.
 - **Bilingual with enforced parity.** ES + EN i18n dictionaries with
-  343 keys each, a Python parity check, and a token system
+  393 keys each, a Python parity check, and a token system
   (`{{yearsSince:YYYY}}`) so tenure copy re-computes itself every new
   year.
 - **Dual-theme OKLCH design system.** Theme + language toggles
@@ -168,7 +168,7 @@ template. Credit is how this stays sustainable.
 
 ```text
 jorgesalgadomiranda_landing/
-├── index.html                           Landing page (3,073 lines; links assets/styles.css + assets/i18n.js)
+├── index.html                           Landing page (links assets/styles.css + assets/i18n.js)
 ├── 404.html                             Bilingual 404 surface using site OKLCH tokens
 ├── og.html, og.png                      Source + rendered Open Graph card
 ├── favicon.ico, favicon.svg, apple-touch-icon.png  Site icons
@@ -189,8 +189,8 @@ jorgesalgadomiranda_landing/
 │   ├── Jorge_Salgado_Miranda_CV_EN.html ATS-compatible CV (EN)
 │   └── Jorge_Salgado_Miranda_CV_ES.html ATS-compatible CV (ES)
 ├── assets/
-│   ├── styles.css                       Main stylesheet (3,174 lines, OKLCH dark/light tokens)
-│   ├── i18n.js                          ES/EN dictionaries (343 keys each)
+│   ├── styles.css                       Main stylesheet (OKLCH dark/light tokens)
+│   ├── i18n.js                          ES/EN dictionaries (393 keys each)
 │   ├── js/                              Browser modules (consent, cookie-banner, email-validation, i18n-utils, welcome-modal)
 │   ├── brands/, icons/, images/, logos/ Self-hosted visual assets
 │   └── cv/                              Rendered PDFs (built by scripts/build-cv-pdfs.sh)
@@ -199,7 +199,7 @@ jorgesalgadomiranda_landing/
 │   ├── validate-static-site.py          Static HTML, SEO, i18n parity, and contact contract validator
 │   ├── check-local-assets.py            Verifies local asset paths referenced in HTML
 │   ├── check-asset-integrity.py         Blocks Zyro CDN regressions and missing assets
-│   ├── stamp-assets.py                  Appends ?v=<SHA[:7]> to local css/js/mjs refs (both deploy paths)
+│   ├── stamp-assets.py                  Appends ?v= to local css/js/image/font refs (both deploy paths)
 │   ├── write-version-json.py            Writes version.json release SHA marker
 │   ├── write-contact-secrets.py         Generates api/secrets.php from RESEND_* env vars at deploy
 │   ├── deploy-gates.py                  CI green-run polling (ci-wait) and /version.json rollback check
@@ -258,7 +258,7 @@ togglable, persisted.
 - **Fonts**: self-hosted woff2 under `fonts/`.
 - **Animations**: CSS transitions + one `IntersectionObserver` for
   reveal / count-up / scramble. No animation libraries.
-- **i18n**: two frozen dictionaries on `window.__I18N__` (343 keys each), swapped via
+- **i18n**: two frozen dictionaries on `window.__I18N__` (393 keys each), swapped via
   `data-i18n` attribute walker.
 - **Forms**: vanilla JS with client-side RFC5322 regex + disposable
   email blocklist, posting to same-origin `/api/contact.php` (PHP 8.4+ Resend proxy with honeypot, per-IP rate limiting, and optional Turnstile verification).

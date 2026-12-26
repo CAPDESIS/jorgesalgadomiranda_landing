@@ -386,7 +386,7 @@ $env = [
     'RESEND_API_KEY' => 're_test_key',
     'RESEND_FROM' => 'Jorge <noreply@jorgesalgadomiranda.com>',
     'RESEND_TO' => 'jorgesalgadomiranda@protonmail.com',
-    'RESEND_API_BASE' => 'http://127.0.0.1:' . $mockPort, // dead — expect 502 without fallback
+    'RESEND_API_BASE' => 'http://127.0.0.1:' . $mockPort, // dead: expect 502 without fallback
 ];
 // Start a fresh mock for the endpoint test
 $mockDir2 = sys_get_temp_dir() . '/jsm_resend_mock2_' . bin2hex(random_bytes(4));
@@ -791,7 +791,7 @@ $captured = is_file($hardCapture) ? json_decode((string) file_get_contents($hard
 check('endpoint succeeds with hardened resend mock', $spoofHttp['status'] === 200, 'status=' . $spoofHttp['status']);
 check('resend sends User-Agent header', is_string($captured['user_agent'] ?? null) && str_contains($captured['user_agent'], 'jsm-contact-proxy'), var_export($captured['user_agent'] ?? null, true));
 check('resend sends non-empty plain-text body', is_string($captured['body']['text'] ?? null) && str_contains($captured['body']['text'], 'Jorge Salgado'));
-check('endpoint derives subject server-side (blocks spoof)', ($captured['body']['subject'] ?? '') === 'New lead from jorgesalgadomiranda.com — architecture', var_export($captured['body']['subject'] ?? null, true));
+check('endpoint derives subject server-side (blocks spoof)', ($captured['body']['subject'] ?? '') === 'New lead from jorgesalgadomiranda.com - architecture', var_export($captured['body']['subject'] ?? null, true));
 
 // 2) 200 without id fails closed (ok=false -> HTTP 503).
 file_put_contents($hardCounter, '0');

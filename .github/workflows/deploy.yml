@@ -273,9 +273,10 @@ jobs:
           SHA: ${{ steps.release.outputs.release_sha }}
         run: |
           set -euo pipefail
-          # Append the release SHA[:7] as ?v= to EVERY local css and js
-          # reference in every deployed page, so Cloudflare, Hostinger and
-          # browsers all see a new URL on every deploy. The origin ignores the
+          # Append ?v= to EVERY local css, js, image and font reference: the
+          # release SHA[:7] for css and js, the file's own hash for images and
+          # fonts. Cloudflare, Hostinger and browsers then see a new css and js
+          # URL on every deploy and a new media URL when the bytes change. The origin ignores the
           # query and the edge keeps the first copy it fetches for the 7-day
           # text/css and application/javascript Expires, so a reference that
           # goes out without a token keeps old bytes cached while the HTML
@@ -545,7 +546,6 @@ jobs:
           URLS=(
             "/robots.txt"
             "/humans.txt"
-            "/og.png"
             "/assets/styles.css?v=${V}"
             "/assets/i18n.js?v=${V}"
             "/assets/js/consent.js?v=${V}"
@@ -553,41 +553,62 @@ jobs:
             "/assets/js/welcome-modal.js?v=${V}"
             "/assets/js/email-validation.js?v=${V}"
             "/assets/js/cookie-banner.js?v=${V}"
+            "/assets/cv/Jorge_Salgado_Miranda_CV_EN.pdf"
+          )
+          # Images and fonts are cached for months under a ?v= of their own
+          # bytes (scripts/stamp-assets.py). Ask for exactly that URL and
+          # require the bytes of this release: a 200 that still serves the
+          # previous file is a failed deploy.
+          MEDIA=(
+            "/og.png"
             "/assets/logos/kotlin.svg"
             "/assets/logos/flutter.svg"
             "/assets/logos/jetpack-compose.svg"
             "/assets/brands/paypal.svg"
             "/assets/brands/capdesis.webp"
             "/assets/images/foto_perfil.png"
+            "/assets/images/foto_perfil.webp"
             "/fonts/geist.woff2"
-            "/assets/cv/Jorge_Salgado_Miranda_CV_EN.pdf"
           )
+          for path in "${MEDIA[@]}"; do
+            token="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest()[:7])' ".${path}")"
+            URLS+=("${path}?v=${token}")
+          done
+          body="$(mktemp)"
           FAILED=0
           for url in "${URLS[@]}"; do
+            path="${url%%\?*}"
+            release_file=""
+            for media in "${MEDIA[@]}"; do
+              if [ "$path" = "$media" ]; then release_file=".${path}"; fi
+            done
             CODE=""
+            OK=0
             for attempt in 1 2 3; do
-              CODE=$(curl -sL -o /dev/null -w '%{http_code}' \
+              CODE=$(curl -sL -o "$body" -w '%{http_code}' \
                 -A "Mozilla/5.0 (compatible; JSMSmokeTest/1.0; +https://jorgesalgadomiranda.com)" \
                 "https://jorgesalgadomiranda.com${url}")
-              if [ "$CODE" = "200" ]; then
+              if [ "$CODE" = "200" ] && { [ -z "$release_file" ] || cmp -s "$body" "$release_file"; }; then
                 echo "OK   $url -> $CODE"
+                OK=1
                 break
               fi
               if [ "$attempt" -lt 3 ]; then
-                echo "WARN $url -> $CODE on attempt $attempt, retrying in 5s"
+                echo "WARN $url -> $CODE on attempt $attempt (or not the release bytes), retrying in 5s"
                 sleep 5
               fi
             done
-            if [ "$CODE" != "200" ]; then
-              echo "::error::$url returned $CODE after 3 attempts"
+            if [ "$OK" -ne 1 ]; then
+              echo "::error::$url did not serve the release asset after 3 attempts (last status $CODE)"
               FAILED=$((FAILED + 1))
             fi
           done
+          rm -f "$body"
           if [ "$FAILED" -gt 0 ]; then
             echo "::error::Smoke test failed on $FAILED of ${#URLS[@]} URLs"
             exit 1
           fi
-          echo "Smoke test: all ${#URLS[@]} URLs returned 200."
+          echo "Smoke test: all ${#URLS[@]} URLs returned 200, images and fonts byte for byte."
           # Parity gate: the origin must serve THIS release SHA from
           # /version.json. Static files are not bot-challenged, so unlike the
           # HTML probe above this one always asserts content, with a bounded

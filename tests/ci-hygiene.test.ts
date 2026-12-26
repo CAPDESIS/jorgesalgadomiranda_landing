@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -354,18 +355,31 @@ describe('post-deploy smoke test only tolerates the documented Cloudflare 403', 
     '    if [ "$FAKE_HTML_CODE" = "200" ]; then return 0; fi',
     '    return 22',
     '  fi',
-    '  if [ -n "$out" ]; then : > "$out"; fi',
+    // Everything else is served from the checkout, the way the origin serves
+    // the release. FAKE_STALE_PATH keeps one path on old bytes.
+    '  if [ -n "$out" ] && [ "$out" != /dev/null ]; then',
+    '    local path="${url#https://jorgesalgadomiranda.com}"',
+    '    printf "%s\\n" "$path" >> "${FAKE_REQUESTS:-/dev/null}"',
+    '    path="${path%%\\?*}"',
+    '    cp ".$path" "$out"',
+    '    if [ "$path" = "${FAKE_STALE_PATH:-}" ]; then printf "old bytes" > "$out"; fi',
+    '  fi',
     '  printf "200"',
     '}',
     'sleep() { :; }',
   ].join('\n');
 
-  function runSmoke(htmlCode: string, servedSha: string = FAKE_SHA): { code: number; out: string } {
+  function runSmoke(
+    htmlCode: string,
+    servedSha: string = FAKE_SHA,
+    extraEnv: Record<string, string> = {},
+  ): { code: number; out: string } {
     const harness = join(tmpdir(), `jsm-smoke-${Date.now()}-${Math.random()}.sh`);
     writeFileSync(harness, `${CURL_STUB}\n${extractSmokeRun()}\n`, 'utf8');
     try {
       const proc = Bun.spawnSync(['bash', harness], {
-        env: { ...process.env, SHA: FAKE_SHA, FAKE_HTML_CODE: htmlCode, FAKE_SERVED_SHA: servedSha },
+        cwd: join(import.meta.dir, '..'),
+        env: { ...process.env, SHA: FAKE_SHA, FAKE_HTML_CODE: htmlCode, FAKE_SERVED_SHA: servedSha, ...extraEnv },
       });
       return {
         code: proc.exitCode ?? 1,
@@ -410,6 +424,43 @@ describe('post-deploy smoke test only tolerates the documented Cloudflare 403', 
     // Con HTML 200 la nota de "HTML omitido" seria mentira, no debe salir.
     expect(result.out).not.toContain('HTML content checks were skipped');
   });
+
+  // #103: a 200 proves nothing about an image or a font that is cached for
+  // months. The smoke has to ask for the versioned URL and compare the bytes.
+  const MEDIA = [
+    '/og.png',
+    '/assets/images/foto_perfil.webp',
+    '/assets/images/foto_perfil.png',
+    '/assets/brands/capdesis.webp',
+    '/assets/logos/flutter.svg',
+    '/fonts/geist.woff2',
+  ];
+
+  test('images and fonts are requested under the ?v= of their release bytes', () => {
+    const log = join(tmpdir(), `jsm-smoke-requests-${Date.now()}-${Math.random()}.log`);
+    try {
+      const result = runSmoke('200', FAKE_SHA, { FAKE_REQUESTS: log });
+      expect(result.code).toBe(0);
+      const requested = readFileSync(log, 'utf8').split('\n');
+      for (const path of MEDIA) {
+        const bytes = readFileSync(join(import.meta.dir, '..', path));
+        const token = createHash('sha256').update(bytes).digest('hex').slice(0, 7);
+        expect(requested).toContain(`${path}?v=${token}`);
+      }
+    } finally {
+      rmSync(log, { force: true });
+    }
+  });
+
+  for (const path of MEDIA) {
+    test(`an old copy of ${path} fails the deploy even though it answers 200`, () => {
+      const result = runSmoke('200', FAKE_SHA, { FAKE_STALE_PATH: path });
+      expect(result.code).toBe(1);
+      expect(result.out).toContain('::error::');
+      expect(result.out).toContain(path);
+      expect(result.out).toContain('release');
+    });
+  }
 
   test('a stale version.json sha fails the deploy', () => {
     const result = runSmoke('200', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');

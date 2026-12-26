@@ -132,7 +132,9 @@ transitions on every animated component.
 | `.toggle` | Nav language/theme | Border `var(--accent)`, text `var(--fg)` | (no press) |
 | `.form-submit` | Contact submit | Background shift to `var(--accent)` | `scale(0.96)` |
 
-Most buttons use `border-radius: 999px`, `font-size: 14px`, `font-weight: 500`; exceptions are `.form-submit` and `.cal-cta` (`border-radius: 10px`) and `.cookie-banner-btn` (`border-radius: 8px`).
+Most buttons use `border-radius: 999px`, `font-size: 14px`, `font-weight: 500`; exceptions are `.form-submit`, `.cal-cta` and the welcome modal actions (`border-radius: 10px`), and `.cookie-banner-btn`, `.aux-cookie-banner__btn` and `.oss-btn` (`border-radius: 8px`).
+
+Buttons, toggles, navigation and footer links keep a target of at least 44px at every breakpoint (`tests/a11y-rendered-targets.test.ts`). Text links inside content lists are not covered by that rule.
 
 ### Cards
 
@@ -221,7 +223,7 @@ Primary breakpoints, from widest:
 | 620 | Nav brand text hides. |
 | 600 | Tech-strip from 10 columns to 3. |
 | 480 | Kicker font drops. Panel body switches to `pre-wrap`. |
-| 440 | Nav paddings tighten further, toggles shrink. |
+| 440 | Nav paddings tighten further. Toggles keep their 44px target. |
 
 When adding responsive rules, prefer one of the above values. Do not
 introduce ad-hoc breakpoints like `@media (max-width: 777px)`.
