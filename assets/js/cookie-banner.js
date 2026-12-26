@@ -146,7 +146,7 @@ function applyCopy(banner, dict, doc) {
     while (bodyText.firstChild) bodyText.removeChild(bodyText.firstChild);
     bodyText.appendChild(d.createTextNode(dict.body + ' '));
     const a = d.createElement('a');
-    a.href = 'legal/privacy.html';
+    a.href = '/legal/privacy.html';
     a.setAttribute('data-cookie-i18n', 'link');
     a.textContent = dict.link;
     bodyText.appendChild(a);
