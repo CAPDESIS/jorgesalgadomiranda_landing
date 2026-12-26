@@ -86,19 +86,21 @@ jobs:
       - name: Guard against Zyro CDN and missing local assets
         run: bun run check:assets
 
-      - name: Fail if any em-dash/en-dash slipped into JS or tests
+      - name: Fail if any em-dash/en-dash slipped into code or tests
         run: |
           set -euo pipefail
           python3 -c "
           import pathlib, sys
           bad = []
-          for base in ('assets/js', 'tests'):
-              for path in pathlib.Path(base).rglob('*'):
-                  if not path.is_file():
-                      continue
-                  text = path.read_text(encoding='utf-8', errors='ignore')
-                  if '\u2013' in text or '\u2014' in text:
-                      bad.append(str(path))
+          paths = [pathlib.Path('.env.example')]
+          for base in ('assets/js', 'tests', 'api', 'scripts'):
+              paths.extend(pathlib.Path(base).rglob('*'))
+          for path in paths:
+              if not path.is_file() or path.suffix == '.pyc':
+                  continue
+              text = path.read_text(encoding='utf-8', errors='ignore')
+              if '\u2013' in text or '\u2014' in text:
+                  bad.append(str(path))
           if bad:
               print('::error::em-dash or en-dash found (workspace style rule): ' + ', '.join(bad))
               sys.exit(1)

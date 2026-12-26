@@ -1,7 +1,7 @@
 <?php
 /**
  * Example deploy-injected secrets for the contact proxy.
- * Copy to secrets.php on the host (or let CI generate it) — never commit secrets.php.
+ * Copy to secrets.php on the host (or let CI generate it). Never commit secrets.php.
  *
  * Resend is the only mail provider.
  */

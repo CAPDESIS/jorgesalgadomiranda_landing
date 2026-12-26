@@ -73,14 +73,14 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-// Honeypot — silently succeed so bots do not learn.
+// Honeypot: silently succeed so bots do not learn.
 if (!empty($_POST['botcheck'])) {
     http_response_code(200);
     echo json_encode(['success' => true]);
     exit;
 }
 
-// Per-IP throttle — public endpoint, cap delivery attempts (fail-closed).
+// Per-IP throttle: public endpoint, cap delivery attempts (fail-closed).
 // Behind Cloudflare (humans.txt): resolve the real client IP from
 // CF-Connecting-IP only when REMOTE_ADDR is a trusted proxy (#89). Fails
 // closed to REMOTE_ADDR otherwise, so headers cannot be spoofed.
@@ -98,7 +98,7 @@ if ($validation !== true) {
     exit;
 }
 
-// Turnstile — active only once TURNSTILE_SECRET_KEY is provisioned.
+// Turnstile: active only once TURNSTILE_SECRET_KEY is provisioned.
 if (jsm_turnstile_should_enforce()) {
     $widgetToken = jsm_turnstile_extract_token($_POST, $_SERVER);
     if ($widgetToken === '') {
@@ -132,7 +132,7 @@ $fields = [
 // Derive the owner inbox subject server-side so callers cannot spoof it (#88).
 $subject = 'New lead from jorgesalgadomiranda.com';
 if ($fields['topic'] !== '') {
-    $subject .= ' — ' . $fields['topic'];
+    $subject .= ' - ' . $fields['topic'];
 }
 $subject = jsm_sanitize_header_text($subject, 140);
 

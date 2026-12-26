@@ -100,7 +100,7 @@ function collectProviders(banner) {
   const out = { posthog: false, umami: false, cloudflare: false };
   if (!banner || typeof banner.querySelector !== 'function') return out;
   const names = ['posthog', 'umami', 'cloudflare'];
-  for (var i = 0; i < names.length; i += 1) {
+  for (let i = 0; i < names.length; i += 1) {
     const box = banner.querySelector('[data-cookie-provider="' + names[i] + '"]');
     out[names[i]] = !!(box && box.checked === true);
   }
@@ -117,7 +117,7 @@ function applyPrefsCopy(banner, dict) {
     ['prefsCloudflare', 'cloudflare'],
     ['save', 'save']
   ];
-  for (var i = 0; i < pairs.length; i += 1) {
+  for (let i = 0; i < pairs.length; i += 1) {
     const el = banner.querySelector('[data-cookie-prefs="' + pairs[i][1] + '"]');
     if (el) el.textContent = dict[pairs[i][0]];
   }

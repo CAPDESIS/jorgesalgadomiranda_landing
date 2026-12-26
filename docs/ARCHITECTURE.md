@@ -168,7 +168,7 @@ JavaScript fails or storage is unavailable.
 The dictionaries are frozen so an attacker cannot mutate
 `window.__I18N__` from another script in the page.
 
-The current dictionary has **343 keys per language**, in perfect parity.
+The current dictionary has **393 keys per language**, in perfect parity.
 
 ## Accessibility
 

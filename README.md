@@ -25,7 +25,7 @@ other personal sites:
   runtime. Ships as static files plus a lightweight PHP contact proxy
   over FTPS.
 - **Bilingual with enforced parity.** ES + EN i18n dictionaries with
-  343 keys each, a Python parity check, and a token system
+  393 keys each, a Python parity check, and a token system
   (`{{yearsSince:YYYY}}`) so tenure copy re-computes itself every new
   year.
 - **Dual-theme OKLCH design system.** Theme + language toggles
@@ -190,7 +190,7 @@ jorgesalgadomiranda_landing/
 │   └── Jorge_Salgado_Miranda_CV_ES.html ATS-compatible CV (ES)
 ├── assets/
 │   ├── styles.css                       Main stylesheet (3,174 lines, OKLCH dark/light tokens)
-│   ├── i18n.js                          ES/EN dictionaries (343 keys each)
+│   ├── i18n.js                          ES/EN dictionaries (393 keys each)
 │   ├── js/                              Browser modules (consent, cookie-banner, email-validation, i18n-utils, welcome-modal)
 │   ├── brands/, icons/, images/, logos/ Self-hosted visual assets
 │   └── cv/                              Rendered PDFs (built by scripts/build-cv-pdfs.sh)
@@ -258,7 +258,7 @@ togglable, persisted.
 - **Fonts**: self-hosted woff2 under `fonts/`.
 - **Animations**: CSS transitions + one `IntersectionObserver` for
   reveal / count-up / scramble. No animation libraries.
-- **i18n**: two frozen dictionaries on `window.__I18N__` (343 keys each), swapped via
+- **i18n**: two frozen dictionaries on `window.__I18N__` (393 keys each), swapped via
   `data-i18n` attribute walker.
 - **Forms**: vanilla JS with client-side RFC5322 regex + disposable
   email blocklist, posting to same-origin `/api/contact.php` (PHP 8.4+ Resend proxy with honeypot, per-IP rate limiting, and optional Turnstile verification).
