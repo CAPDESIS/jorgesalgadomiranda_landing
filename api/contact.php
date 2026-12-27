@@ -8,12 +8,9 @@ error_reporting(0);
 
 define('JSM_CONTACT_PROXY', true);
 
-require __DIR__ . '/lib/bootstrap-env.php';
-require __DIR__ . '/lib/ip-resolver.php';
-require __DIR__ . '/lib/contact-validator.php';
-require __DIR__ . '/lib/rate-limit.php';
-require __DIR__ . '/lib/turnstile.php';
-require __DIR__ . '/lib/resend-mail.php';
+// One canonical loader (#92): every contact-proxy library is required
+// exactly once, in dependency order, from api/lib/contact-proxy.php.
+require __DIR__ . '/lib/contact-proxy.php';
 
 jsm_load_secrets();
 
@@ -37,9 +34,11 @@ $allowed_origins = [
     'https://www.jorgesalgadomiranda.com',
 ];
 
-if (php_sapi_name() === 'cli-server'
-    || (isset($_SERVER['SERVER_NAME']) && in_array($_SERVER['SERVER_NAME'], ['localhost', '127.0.0.1'], true))
-) {
+// Local dev only (#92): never key this on $_SERVER['SERVER_NAME'],
+// which under UseCanonicalName Off reflects the client-supplied Host
+// header. jsm_is_local_request() trusts only the cli-server SAPI or a
+// loopback REMOTE_ADDR peer, matching CapdesisWebLanding (#467).
+if (jsm_is_local_request()) {
     $allowed_origins[] = 'http://localhost:3000';
     $allowed_origins[] = 'http://127.0.0.1:3000';
 }

@@ -22,10 +22,18 @@
  *
  * Set TRUSTED_PROXIES to a comma-separated CIDR list to override the
  * defaults, or to an empty value to trust no proxy headers at all.
+ * The override is read through jsm_env_raw() so the empty-vs-unset
+ * distinction survives (#92): empty means trust nothing, unset means
+ * use the defaults above. bootstrap-env.php is loaded on demand when
+ * this file is probed alone, so jsm_env_raw() always exists.
  */
 if (!defined('JSM_CONTACT_PROXY')) {
     http_response_code(403);
     exit('Forbidden');
+}
+
+if (!function_exists('jsm_env_raw')) {
+    require_once __DIR__ . '/bootstrap-env.php';
 }
 
 function jsm_default_trusted_cidrs(): array {
@@ -72,14 +80,8 @@ function jsm_default_trusted_cidrs(): array {
  * @return array<int, string>|null
  */
 function jsm_trusted_proxies_from_env(): ?array {
-    $raw = getenv('TRUSTED_PROXIES');
-    if ($raw === false && array_key_exists('TRUSTED_PROXIES', $_ENV) && is_string($_ENV['TRUSTED_PROXIES'])) {
-        $raw = $_ENV['TRUSTED_PROXIES'];
-    }
-    if ($raw === false && array_key_exists('TRUSTED_PROXIES', $_SERVER) && is_string($_SERVER['TRUSTED_PROXIES'])) {
-        $raw = $_SERVER['TRUSTED_PROXIES'];
-    }
-    if (!is_string($raw)) {
+    $raw = jsm_env_raw('TRUSTED_PROXIES');
+    if ($raw === null) {
         return null;
     }
 
@@ -172,6 +174,45 @@ function jsm_is_trusted_proxy_ip(string $ip, array $trustedCidrs): bool {
     }
 
     return false;
+}
+
+/**
+ * Whether this request genuinely originates on the local machine.
+ * Used only for dev carve-outs (localhost CORS origins).
+ *
+ * NEVER key this on $_SERVER['SERVER_NAME']: under UseCanonicalName
+ * Off (Apache/LiteSpeed default) it reflects the client-supplied Host
+ * header, so `Host: localhost` from anywhere on the internet would
+ * pass (#467, ported from CapdesisWebLanding public/api/lib/
+ * ip-resolver.php in #92). Local means only:
+ *   1. the PHP built-in server SAPI (local `php -S` development), or
+ *   2. a loopback REMOTE_ADDR peer (127.0.0.0/8 or ::1): the TCP peer
+ *      of a same-machine request, which a remote client cannot forge.
+ * Private LAN peers are NOT loopback; LAN dev goes through cli-server.
+ * Missing/invalid REMOTE_ADDR fails closed (remote).
+ *
+ * @param array<string, mixed>|null $server Optional server array for testing.
+ */
+function jsm_is_local_request(?array $server = null): bool
+{
+    if (php_sapi_name() === 'cli-server') {
+        return true;
+    }
+    if ($server === null) {
+        $server = $_SERVER;
+    }
+    $remoteAddr = '';
+    if (!empty($server['REMOTE_ADDR']) && is_string($server['REMOTE_ADDR'])) {
+        $candidate = trim($server['REMOTE_ADDR']);
+        if (filter_var($candidate, FILTER_VALIDATE_IP) !== false) {
+            $remoteAddr = $candidate;
+        }
+    }
+    if ($remoteAddr === '') {
+        return false;
+    }
+    return jsm_ip_in_cidr($remoteAddr, '127.0.0.0/8')
+        || jsm_ip_in_cidr($remoteAddr, '::1/128');
 }
 
 /**
