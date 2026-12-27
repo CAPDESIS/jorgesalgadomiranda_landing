@@ -1,12 +1,27 @@
 <?php
 /**
  * Thin Resend HTTP client for jorgesalgadomiranda.com contact leads.
- * Pattern shared with CapdesisWebLanding public/api/lib/resend-mail.php.
+ * Single implementation shared with CapdesisWebLanding by contract
+ * (#92): same retry/idempotency behaviour, site-specific defaults
+ * (recipient, subject, field labels) stay here.
  */
 if (!defined('JSM_CONTACT_PROXY')) {
     http_response_code(403);
     exit('Forbidden');
 }
+
+if (!function_exists('jsm_env')) {
+    require_once __DIR__ . '/bootstrap-env.php';
+}
+
+/** Explicit UA so Cloudflare does not reject bare PHP cURL with 1010. */
+const JSM_RESEND_USER_AGENT = 'jsm-contact-proxy/1.0';
+/** Initial attempt plus two bounded retries for transient failures. */
+const JSM_RESEND_MAX_ATTEMPTS = 3;
+/** Default first retry delay (ms); doubles per retry. */
+const JSM_RESEND_RETRY_BASE_DELAY_MS = 250;
+/** Hard cap for any single retry wait (ms), including Retry-After. */
+const JSM_RESEND_RETRY_MAX_DELAY_MS = 2000;
 
 /**
  * Read Resend API key from RESEND_API_KEY or RESEND_API_KEY_FILE.
@@ -129,10 +144,73 @@ function jsm_resend_contact_text(array $fields): string
 }
 
 /**
- * @param array{api_key: string, from: string, to: string, reply_to: string, api_base: string} $config
- * @return array{ok: bool, status: int, body: string, decoded: ?array, provider: string}
+ * Generate an idempotency key for one logical send. Generated once per
+ * jsm_resend_send_html() call and reused across its retry attempts so
+ * Resend can deduplicate an email that was accepted before a
+ * transport/5xx failure (#92, ported from CapdesisWebLanding).
  */
-function jsm_resend_send_html(array $config, string $to, string $subject, string $html, string $replyTo = '', string $text = ''): array
+function jsm_resend_idempotency_key(): string
+{
+    try {
+        $random = bin2hex(random_bytes(16));
+    } catch (Throwable $e) {
+        $random = bin2hex(hash('sha256', uniqid('', true) . microtime(true) . getmypid(), true));
+    }
+    return 'jsm-contact-' . $random;
+}
+
+/**
+ * Resolve the base retry delay in milliseconds.
+ *
+ * Optional override (tests) or RESEND_RETRY_BASE_DELAY_MS env (through
+ * jsm_env, so getenv/$_ENV/$_SERVER all count) clamped to a small
+ * bound so a contact request never hangs waiting on upstream backoff.
+ */
+function jsm_resend_retry_base_delay_ms(?int $override = null): int
+{
+    if ($override !== null) {
+        return max(0, min(JSM_RESEND_RETRY_MAX_DELAY_MS, $override));
+    }
+    $raw = jsm_env('RESEND_RETRY_BASE_DELAY_MS');
+    if ($raw === '' || preg_match('/^\d{1,6}$/', $raw) !== 1) {
+        return JSM_RESEND_RETRY_BASE_DELAY_MS;
+    }
+    return max(0, min(JSM_RESEND_RETRY_MAX_DELAY_MS, (int) $raw));
+}
+
+/**
+ * Bounded exponential backoff for a retryable Resend response.
+ *
+ * $attempt is 1-based (the attempt that just failed). Numeric
+ * Retry-After is honoured only up to JSM_RESEND_RETRY_MAX_DELAY_MS.
+ *
+ * @param array<string, string> $headers Lowercase response header map
+ */
+function jsm_resend_retry_delay_ms(int $attempt, array $headers = [], ?int $baseDelayMs = null): int
+{
+    $base = jsm_resend_retry_base_delay_ms($baseDelayMs);
+    if ($base <= 0) {
+        return 0;
+    }
+    $exponent = max(0, min(10, $attempt - 1));
+    $delay = $base * (1 << $exponent);
+    $retryAfter = $headers['retry-after'] ?? null;
+    if (is_string($retryAfter) && preg_match('/^\d{1,6}$/', trim($retryAfter)) === 1) {
+        $seconds = (int) trim($retryAfter);
+        if ($seconds >= 1) {
+            $delay = max($delay, min($seconds * 1000, JSM_RESEND_RETRY_MAX_DELAY_MS));
+        }
+    }
+    return max(0, min(JSM_RESEND_RETRY_MAX_DELAY_MS, $delay));
+}
+
+/**
+ * @param array{api_key: string, from: string, to: string, reply_to: string, api_base: string} $config
+ * @param callable(int): void|null $sleeper Optional delay injector for tests
+ * @param int|null $baseDelayMs Optional retry base delay override (0 disables waits)
+ * @return array{ok: bool, status: int, body: string, decoded: ?array, provider: string, headers: array<string, string>}
+ */
+function jsm_resend_send_html(array $config, string $to, string $subject, string $html, string $replyTo = '', string $text = '', ?callable $sleeper = null, ?int $baseDelayMs = null): array
 {
     $to = trim($to);
     if (function_exists('jsm_sanitize_header_text')) {
@@ -141,13 +219,13 @@ function jsm_resend_send_html(array $config, string $to, string $subject, string
         $subject = trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $subject));
     }
     if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
-        return ['ok' => false, 'status' => 400, 'body' => 'invalid recipient', 'decoded' => null, 'provider' => 'resend'];
+        return ['ok' => false, 'status' => 400, 'body' => 'invalid recipient', 'decoded' => null, 'provider' => 'resend', 'headers' => []];
     }
     if ($subject === '' || $html === '') {
-        return ['ok' => false, 'status' => 400, 'body' => 'missing subject or html', 'decoded' => null, 'provider' => 'resend'];
+        return ['ok' => false, 'status' => 400, 'body' => 'missing subject or html', 'decoded' => null, 'provider' => 'resend', 'headers' => []];
     }
     if (!function_exists('curl_init')) {
-        return ['ok' => false, 'status' => 500, 'body' => 'curl missing', 'decoded' => null, 'provider' => 'resend'];
+        return ['ok' => false, 'status' => 500, 'body' => 'curl missing', 'decoded' => null, 'provider' => 'resend', 'headers' => []];
     }
 
     $plainText = trim($text) !== '' ? trim($text) : trim(strip_tags($html));
@@ -165,27 +243,53 @@ function jsm_resend_send_html(array $config, string $to, string $subject, string
 
     $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     if ($json === false) {
-        return ['ok' => false, 'status' => 500, 'body' => 'json encode failed', 'decoded' => null, 'provider' => 'resend'];
+        return ['ok' => false, 'status' => 500, 'body' => 'json encode failed', 'decoded' => null, 'provider' => 'resend', 'headers' => []];
     }
 
-    $maxAttempts = 2;
+    $sleeper = $sleeper ?? static function (int $delayMs): void {
+        if ($delayMs > 0) {
+            usleep($delayMs * 1000);
+        }
+    };
+    // One idempotency key per logical send, reused across retries (#92):
+    // a request that was accepted before a transport/5xx failure is
+    // deduplicated by Resend instead of delivering the lead twice.
+    $idempotencyKey = jsm_resend_idempotency_key();
+    $requestHeaders = [
+        'Accept: application/json',
+        'Content-Type: application/json',
+        'User-Agent: ' . JSM_RESEND_USER_AGENT,
+        'Authorization: Bearer ' . $config['api_key'],
+        'Idempotency-Key: ' . $idempotencyKey,
+    ];
+
+    $maxAttempts = JSM_RESEND_MAX_ATTEMPTS;
     $status = 0;
     $response = '';
     $decoded = null;
+    $responseHeaders = [];
     for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+        $responseHeaders = [];
         $ch = curl_init($config['api_base'] . '/emails');
         curl_setopt_array($ch, [
             CURLOPT_POST => true,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => 15,
             CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_HTTPHEADER => [
-                'Accept: application/json',
-                'Content-Type: application/json',
-                'User-Agent: jsm-contact-proxy/1.0',
-                'Authorization: Bearer ' . $config['api_key'],
-            ],
+            CURLOPT_HTTPHEADER => $requestHeaders,
             CURLOPT_POSTFIELDS => $json,
+            CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$responseHeaders): int {
+                $length = strlen($line);
+                $parts = explode(':', $line, 2);
+                if (count($parts) === 2) {
+                    $name = strtolower(trim($parts[0]));
+                    $value = trim($parts[1]);
+                    if ($name !== '' && $value !== '') {
+                        $responseHeaders[$name] = $value;
+                    }
+                }
+                return $length;
+            },
         ]);
 
         $rawResponse = curl_exec($ch);
@@ -196,10 +300,10 @@ function jsm_resend_send_html(array $config, string $to, string $subject, string
             $response = $message;
             $decoded = null;
             if ($attempt < $maxAttempts) {
-                usleep(50000);
+                $sleeper(jsm_resend_retry_delay_ms($attempt, $responseHeaders, $baseDelayMs));
                 continue;
             }
-            return ['ok' => false, 'status' => $status, 'body' => $response, 'decoded' => null, 'provider' => 'resend'];
+            return ['ok' => false, 'status' => $status, 'body' => $response, 'decoded' => null, 'provider' => 'resend', 'headers' => $responseHeaders];
         }
 
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
@@ -213,8 +317,22 @@ function jsm_resend_send_html(array $config, string $to, string $subject, string
             }
         }
 
-        if (($status === 429 || $status >= 500) && $attempt < $maxAttempts) {
-            usleep(50000);
+        // A 2xx alone is not a delivery: Resend must also return the
+        // email id we can trace. Fail closed (no retry) like before.
+        $hasValidId = is_array($decoded) && is_string($decoded['id'] ?? null) && trim($decoded['id']) !== '';
+        if ($status >= 200 && $status < 300 && !$hasValidId) {
+            return [
+                'ok' => false,
+                'status' => 502,
+                'body' => 'Resend 2xx response without email id',
+                'decoded' => $decoded,
+                'provider' => 'resend',
+                'headers' => $responseHeaders,
+            ];
+        }
+
+        if (($status === 429 || ($status >= 500 && $status <= 599)) && $attempt < $maxAttempts) {
+            $sleeper(jsm_resend_retry_delay_ms($attempt, $responseHeaders, $baseDelayMs));
             continue;
         }
         break;
@@ -227,5 +345,6 @@ function jsm_resend_send_html(array $config, string $to, string $subject, string
         'body' => $response,
         'decoded' => $decoded,
         'provider' => 'resend',
+        'headers' => $responseHeaders,
     ];
 }

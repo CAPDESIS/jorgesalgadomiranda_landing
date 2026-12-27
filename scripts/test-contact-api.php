@@ -9,10 +9,9 @@ declare(strict_types=1);
 define('JSM_CONTACT_PROXY', true);
 
 $root = dirname(__DIR__);
-require $root . '/api/lib/bootstrap-env.php';
-require $root . '/api/lib/contact-validator.php';
-require $root . '/api/lib/rate-limit.php';
-require $root . '/api/lib/resend-mail.php';
+// Single shared loader (#92): the same require list as api/contact.php,
+// so the contract suite exercises exactly what production loads.
+require $root . '/api/lib/contact-proxy.php';
 
 $failures = 0;
 $jsmTestProcesses = [];
@@ -710,6 +709,72 @@ check('turnstile enforces when secret is only in $_SERVER', jsm_turnstile_should
 unset($_SERVER['TURNSTILE_SECRET_KEY']);
 check('turnstile does not enforce when secret absent everywhere', jsm_turnstile_should_enforce() === false);
 
+// --- #92: single shared contact-proxy implementation ---
+// jsm_is_local_request must never trust SERVER_NAME (client Host header).
+check('is_local_request rejects spoofed SERVER_NAME localhost from remote peer',
+    jsm_is_local_request(['REMOTE_ADDR' => '203.0.113.9', 'SERVER_NAME' => 'localhost']) === false);
+check('is_local_request accepts loopback peer',
+    jsm_is_local_request(['REMOTE_ADDR' => '127.0.0.1']) === true
+    && jsm_is_local_request(['REMOTE_ADDR' => '::1']) === true);
+check('is_local_request fails closed on missing/invalid peer',
+    jsm_is_local_request([]) === false
+    && jsm_is_local_request(['REMOTE_ADDR' => 'not-an-ip', 'SERVER_NAME' => '127.0.0.1']) === false);
+check('is_local_request rejects private LAN peer',
+    jsm_is_local_request(['REMOTE_ADDR' => '192.168.1.20']) === false);
+
+// jsm_env_raw tri-state: unset is null, set-empty is '', whitespace-only
+// in an earlier source must not shadow a real value in a later source.
+putenv('JSM_RAW_TEST_92'); unset($_ENV['JSM_RAW_TEST_92'], $_SERVER['JSM_RAW_TEST_92']);
+check('jsm_env_raw returns null when unset everywhere', jsm_env_raw('JSM_RAW_TEST_92') === null);
+putenv('JSM_RAW_TEST_92='); $_ENV['JSM_RAW_TEST_92'] = '';
+check('jsm_env_raw returns empty string when set empty', jsm_env_raw('JSM_RAW_TEST_92') === '');
+putenv('JSM_RAW_TEST_92'); unset($_ENV['JSM_RAW_TEST_92'], $_SERVER['JSM_RAW_TEST_92']);
+$_ENV['JSM_RAW_TEST_92'] = 'from-env-array';
+check('jsm_env_raw falls back to $_ENV', jsm_env_raw('JSM_RAW_TEST_92') === 'from-env-array');
+unset($_ENV['JSM_RAW_TEST_92']);
+$_SERVER['JSM_RAW_TEST_92'] = 'from-server-array';
+check('jsm_env_raw falls back to $_SERVER', jsm_env_raw('JSM_RAW_TEST_92') === 'from-server-array');
+unset($_SERVER['JSM_RAW_TEST_92']);
+putenv('JSM_RAW_TEST_92=   '); $_ENV['JSM_RAW_TEST_92'] = 'from-env';
+check('jsm_env skips whitespace-only earlier source',
+    jsm_env('JSM_RAW_TEST_92') === 'from-env', var_export(jsm_env('JSM_RAW_TEST_92'), true));
+putenv('JSM_RAW_TEST_92'); unset($_ENV['JSM_RAW_TEST_92'], $_SERVER['JSM_RAW_TEST_92']);
+
+// Loader: contact.php and this suite load through one canonical file,
+// and the loader does not fatally redeclare functions already loaded.
+$contactSrc92 = (string) file_get_contents($root . '/api/contact.php');
+check('contact.php loads via single shared loader',
+    str_contains($contactSrc92, "require __DIR__ . '/lib/contact-proxy.php';"));
+check('loader lists every lib exactly once in order',
+    (static function () use ($root): bool {
+        $src = (string) file_get_contents($root . '/api/lib/contact-proxy.php');
+        $need = ['bootstrap-env.php', 'ip-resolver.php', 'contact-validator.php', 'rate-limit.php', 'turnstile.php', 'resend-mail.php'];
+        $pos = -1;
+        foreach ($need as $f) {
+            $needle = "'" . '/' . $f . "'";
+            if (substr_count($src, $needle) !== 1) {
+                return false;
+            }
+            $p = strpos($src, $needle);
+            if ($p <= $pos) {
+                return false;
+            }
+            $pos = $p;
+        }
+        return true;
+    })());
+
+// Resend retry/idempotency pure helpers (#92).
+check('resend retry delay is bounded and honours Retry-After cap',
+    jsm_resend_retry_delay_ms(1, [], 0) === 0
+    && jsm_resend_retry_delay_ms(1, [], 250) === 250
+    && jsm_resend_retry_delay_ms(2, [], 250) === 500
+    && jsm_resend_retry_delay_ms(1, ['retry-after' => '60'], 250) === 2000
+    && jsm_resend_retry_delay_ms(1, ['retry-after' => 'bogus'], 250) === 250);
+check('resend idempotency keys are unique per send',
+    jsm_resend_idempotency_key() !== jsm_resend_idempotency_key()
+    && str_starts_with(jsm_resend_idempotency_key(), 'jsm-contact-'));
+
 // --- #94: disposable email rejection ---
 $dispRes = jsm_validate_contact_fields(array_merge($validBase, ['email' => 'bot@mailinator.com']));
 check('validator rejects disposable domain', $dispRes === 'Disposable email domains are not allowed', var_export($dispRes, true));
@@ -738,6 +803,7 @@ $hardCounter = $hardMockDir . '/count.txt';
 $hardRouter = $hardMockDir . '/router.php';
 jsm_test_track_cleanup_directory($hardMockDir);
 jsm_test_track_cleanup_file($hardCapture);
+jsm_test_track_cleanup_file($hardCapture . '.keys');
 jsm_test_track_cleanup_file($hardCounter);
 jsm_test_track_cleanup_file($hardRouter);
 file_put_contents($hardRouter, <<<'PHP'
@@ -752,10 +818,12 @@ file_put_contents($counterFile, (string) $count);
 $payload = [
     'method' => $_SERVER['REQUEST_METHOD'] ?? '',
     'user_agent' => $_SERVER['HTTP_USER_AGENT'] ?? '',
+    'idempotency_key' => $_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? '',
     'body' => json_decode((string) file_get_contents('php://input'), true),
     'count' => $count,
 ];
 file_put_contents($capture, json_encode($payload));
+file_put_contents($capture . '.keys', ($_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? '') . "\n", FILE_APPEND);
 if ($mode === 'no_id') {
     http_response_code(200);
     echo json_encode(['status' => 'queued']);
@@ -764,6 +832,17 @@ if ($mode === 'no_id') {
 if ($mode === 'retry_503' && $count === 1) {
     http_response_code(503);
     echo json_encode(['error' => 'temporary']);
+    return true;
+}
+if ($mode === 'always_503') {
+    http_response_code(503);
+    echo json_encode(['error' => 'down']);
+    return true;
+}
+if ($mode === 'retry_429' && $count === 1) {
+    header('Retry-After: 1');
+    http_response_code(429);
+    echo json_encode(['error' => 'slow down']);
     return true;
 }
 http_response_code(200);
@@ -790,6 +869,7 @@ jsm_test_stop_process($hardOkServer['process']);
 $captured = is_file($hardCapture) ? json_decode((string) file_get_contents($hardCapture), true) : [];
 check('endpoint succeeds with hardened resend mock', $spoofHttp['status'] === 200, 'status=' . $spoofHttp['status']);
 check('resend sends User-Agent header', is_string($captured['user_agent'] ?? null) && str_contains($captured['user_agent'], 'jsm-contact-proxy'), var_export($captured['user_agent'] ?? null, true));
+check('resend sends Idempotency-Key header (#92)', is_string($captured['idempotency_key'] ?? null) && str_starts_with($captured['idempotency_key'], 'jsm-contact-'), var_export($captured['idempotency_key'] ?? null, true));
 check('resend sends non-empty plain-text body', is_string($captured['body']['text'] ?? null) && str_contains($captured['body']['text'], 'Jorge Salgado'));
 check('endpoint derives subject server-side (blocks spoof)', ($captured['body']['subject'] ?? '') === 'New lead from jorgesalgadomiranda.com - architecture', var_export($captured['body']['subject'] ?? null, true));
 
@@ -807,8 +887,10 @@ $noIdHttp = jsm_test_post_contact($root, $newTsTmp(), array_merge($env, [
 jsm_test_stop_process($hardNoIdServer['process']);
 check('200 without resend id fails closed with 503', $noIdHttp['status'] === 503, 'status=' . $noIdHttp['status']);
 
-// 3) Transient 503 retries once and succeeds on second attempt.
+// 3) Transient 503 retries and succeeds; the same Idempotency-Key is
+// reused across attempts of one logical send (#92).
 file_put_contents($hardCounter, '0');
+@unlink($hardCapture . '.keys');
 $hardRetryServer = jsm_test_start_php_server([$hardRouter], $hardMockDir, [
     'PATH' => getenv('PATH') ?: '/usr/bin',
     'HARD_MODE' => 'retry_503',
@@ -820,7 +902,51 @@ $retryHttp = jsm_test_post_contact($root, $newTsTmp(), array_merge($env, [
 ]), http_build_query($validBase));
 jsm_test_stop_process($hardRetryServer['process']);
 $retryCount = is_file($hardCounter) ? (int) file_get_contents($hardCounter) : 0;
-check('transient 503 retries once and succeeds', $retryHttp['status'] === 200 && $retryCount === 2, 'status=' . $retryHttp['status'] . ' count=' . $retryCount);
+check('transient 503 retries and succeeds', $retryHttp['status'] === 200 && $retryCount === 2, 'status=' . $retryHttp['status'] . ' count=' . $retryCount);
+$retryKeys = is_file($hardCapture . '.keys') ? array_values(array_filter(explode("\n", trim((string) file_get_contents($hardCapture . '.keys'))))) : [];
+check('resend reuses one Idempotency-Key across retries (#92)',
+    $retryCount === 2 && count($retryKeys) === 2 && $retryKeys[0] !== '' && $retryKeys[0] === $retryKeys[1],
+    implode(',', $retryKeys));
+
+// 4) Persistent 503 stops at the 3-attempt cap and fails closed (#92).
+file_put_contents($hardCounter, '0');
+@unlink($hardCapture . '.keys');
+$hardDownServer = jsm_test_start_php_server([$hardRouter], $hardMockDir, [
+    'PATH' => getenv('PATH') ?: '/usr/bin',
+    'HARD_MODE' => 'always_503',
+    'HARD_CAPTURE' => $hardCapture,
+    'HARD_COUNTER' => $hardCounter,
+]);
+$downHttp = jsm_test_post_contact($root, $newTsTmp(), array_merge($env, [
+    'RESEND_API_BASE' => 'http://127.0.0.1:' . $hardDownServer['port'],
+    'RESEND_RETRY_BASE_DELAY_MS' => '0',
+]), http_build_query($validBase));
+jsm_test_stop_process($hardDownServer['process']);
+$downCount = is_file($hardCounter) ? (int) file_get_contents($hardCounter) : 0;
+$downKeys = is_file($hardCapture . '.keys') ? array_values(array_filter(explode("\n", trim((string) file_get_contents($hardCapture . '.keys'))))) : [];
+check('persistent 503 stops at the 3-attempt cap with 503',
+    $downHttp['status'] === 503 && $downCount === 3, 'status=' . $downHttp['status'] . ' count=' . $downCount);
+check('persistent 503 reuses one Idempotency-Key across all attempts (#92)',
+    count($downKeys) === 3 && $downKeys[0] !== '' && $downKeys[0] === $downKeys[1] && $downKeys[1] === $downKeys[2],
+    implode(',', $downKeys));
+
+// 5) 429 with Retry-After is retried and then succeeds (#92).
+file_put_contents($hardCounter, '0');
+@unlink($hardCapture . '.keys');
+$hard429Server = jsm_test_start_php_server([$hardRouter], $hardMockDir, [
+    'PATH' => getenv('PATH') ?: '/usr/bin',
+    'HARD_MODE' => 'retry_429',
+    'HARD_CAPTURE' => $hardCapture,
+    'HARD_COUNTER' => $hardCounter,
+]);
+$http429 = jsm_test_post_contact($root, $newTsTmp(), array_merge($env, [
+    'RESEND_API_BASE' => 'http://127.0.0.1:' . $hard429Server['port'],
+    'RESEND_RETRY_BASE_DELAY_MS' => '0',
+]), http_build_query($validBase));
+jsm_test_stop_process($hard429Server['process']);
+$http429Count = is_file($hardCounter) ? (int) file_get_contents($hardCounter) : 0;
+check('429 with Retry-After retries and succeeds (#92)',
+    $http429['status'] === 200 && $http429Count === 2, 'status=' . $http429['status'] . ' count=' . $http429Count);
 
 // --- #95: HTTP method contract (405/204) and rate-limit unit + 429 burst ---
 // Run in a child PHP process so TMPDIR takes effect in sys_get_temp_dir().
