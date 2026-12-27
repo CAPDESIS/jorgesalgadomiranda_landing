@@ -1,20 +1,18 @@
 <!-- fleet-develop:start -->
 ## Integración de cambios
 
-Comprueba `gh variable get FLEET_DEVELOP --repo CAPDESIS/jorgesalgadomiranda_landing` y las ramas remotas.
-En modo `active`, crea tu rama desde `origin/develop` y dirige allí cada PR ordinario.
-Prueba localmente el cambio y la regresión. Adjunta comandos y resultados al PR.
-Espera el job `Verify integration diff` correcto para la base y cabecera vigentes.
-Usa `safe-merge.sh` con squash para entrar a develop. Nunca despliegues desde esa rama.
-
-El supervisor forma un lote diario o al reunir diez cambios. Reserva
-`fleet-release/` para el supervisor. La promoción requiere la suite completa sobre
-el candidato, merge con historial, CI del push exacto y comprobación de la entrega.
-Corrige en develop con una regresión. Ante un fallo persistente detén la promoción.
-No relajes pruebas, no compres capacidad y no publiques en tiendas por este flujo.
-
-Durante el piloto conserva la ruta de entrega anterior para el trabajo ordinario.
-Si el estado es desconocido o contradictorio, consulta al supervisor antes de integrar.
+Todo cambio va por PR a `develop`, con la rama creada desde `origin/develop`. `main`
+solo recibe la tanda diaria `develop` -> `main`, donde corre toda la CI, cobertura y
+despliegue. No lances CI pesada para develop: prueba en local y adjunta comandos y
+resultados al PR.
+Comando local: `bun run test` (solo lo que toques; si el proyecto define otro en su guía, usa ese).
+Espera `Verify integration diff` y fusiona con `safe-merge.sh` y squash. Nunca
+despliegues desde develop. Las ramas `fleet-release/` son del supervisor.
+Hotfix directo a main: solo urgencias de producción, con toda la batería; después
+lleva el mismo cambio a develop.
+Alta pendiente: si `gh variable get FLEET_DEVELOP --repo CAPDESIS/jorgesalgadomiranda_landing` no existe, la
+admisión de develop falla y nadie promueve. Hasta el alta, el PR va a main con su
+CI completa; no acumules cambios en develop.
 <!-- fleet-develop:end -->
 
 # Jorge Salgado Miranda Landing Page
@@ -25,7 +23,7 @@ See the workspace root `AGENTS.md` for workspace defaults, [`README.md`](README.
 
 ## Architecture and runtime notes
 
-- **Frontend:** zero-build static `index.html`, `404.html`, `legal/*.html`, `cv/*.html`, `assets/styles.css`, `assets/i18n.js` (343 ES/EN keys in parity), and browser modules under `assets/js/`.
+- **Frontend:** zero-build static `index.html`, `404.html`, `legal/*.html`, `cv/*.html`, `assets/styles.css`, `assets/i18n.js` (393 ES/EN keys in parity), and browser modules under `assets/js/`.
 - **Contact backend (`PHP 8.4+`):** `api/contact.php` + `api/lib/{bootstrap-env,contact-validator,rate-limit,turnstile,resend-mail}.php`.
   - **Resend is the only mail transport** (fleet policy; no SMTP fallback). Returns `503` fail-closed if `RESEND_API_KEY` or `RESEND_FROM` is missing.
   - Includes honeypot (`botcheck`), file-backed per-IP rate limiting (`429`), field/disposable-domain validation (`400`), and optional Cloudflare Turnstile verification (`400`/`403`, enforced automatically when `TURNSTILE_SECRET_KEY` is present in env or `api/secrets.php`).
@@ -34,13 +32,13 @@ See the workspace root `AGENTS.md` for workspace defaults, [`README.md`](README.
 
 ## Style and hygiene rules
 
-- **Zero em-dashes or en-dashes (CI-enforced in `assets/js` and `tests`):** Avoid em-dash (`U+2014`) and en-dash (`U+2013`) characters in `assets/js/`, `tests/`, new code, and Markdown documentation; use ASCII `-` or `:` instead. `.github/workflows/test.yml` enforces this strictly in `assets/js` and `tests` (existing locked strings such as the `api/contact.php` email subject asserted by `scripts/test-contact-api.php` are preserved until intentionally migrated together).
+- **Zero em-dashes or en-dashes (CI-enforced):** Avoid em-dash (`U+2014`) and en-dash (`U+2013`) characters in `assets/js/`, `tests/`, `api/`, `scripts/`, `.env.example`, new code, and Markdown documentation; use ASCII `-` or `:` instead. `.github/workflows/test.yml` enforces this strictly across `.env.example`, `assets/js`, `tests`, `api`, and `scripts`.
 - **Single-source excludes & asset stamping:** Never maintain a second exclude list or manual asset-version list. Production excludes live in `.github/workflows/deploy.yml` (`exclude: |`) and are mirrored locally via `scripts/prune-excluded.py`; `?v=` cache-busting (release SHA for css/js, file hash for images/fonts) runs via `scripts/stamp-assets.py`.
 - **No secrets or real analytics tokens in git:** Keep `YOUR_UMAMI_WEBSITE_ID`, `YOUR_CF_BEACON_TOKEN`, and `YOUR_POSTHOG_KEY` placeholders in `index.html`; `deploy.yml` substitutes them at deploy time.
 
 ## CI/CD and deploy policy
 
-- **Public-repo runner policy:** Because `CAPDESIS/jorgesalgadomiranda_landing` is a **public** repository, every workflow (`ci.yml`, `test.yml`, `gitleaks.yml`, `release-policy.yml`, `deploy.yml`) MUST run on GitHub-hosted `ubuntu-latest` runners, never on self-hosted fleet runners (`CAPDESIS/CapLiving#525` containment; enforced by `tests/ci-hygiene.test.ts` and `.github/workflows/release-policy.yml`).
+- **Public-repo runner policy:** Because `CAPDESIS/jorgesalgadomiranda_landing` is a **public** repository, every workflow (`ci.yml`, `develop-check.yml`, `test.yml`, `gitleaks.yml`, `release-policy.yml`, `deploy.yml`) MUST run on GitHub-hosted `ubuntu-latest` runners, never on self-hosted fleet runners (`CAPDESIS/CapLiving#525` containment; enforced by `tests/ci-hygiene.test.ts` and `.github/workflows/release-policy.yml`).
 - **Manual promotion only:** Production deploys run exclusively via `workflow_dispatch` on `.github/workflows/deploy.yml` with an exact 40-char `release_sha` on `origin/main` and `confirm_no_p0_p1_alerts=yes`. Automated gates (`scripts/deploy-gates.py`) verify green `CI`, `test`, and `gitleaks` push runs on `main` and a valid `/version.json` rollback point.
 
 For sitemap checks, use a complete Git checkout (fetch-depth 0 in CI). Set lastmod when a listed page changes. A batch promotion date alone does not change a page.

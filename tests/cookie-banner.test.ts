@@ -168,7 +168,7 @@ describe('applyCopy', () => {
       <div id="cookie-banner">
         <h2 data-cookie-i18n="title"></h2>
         <p data-cookie-i18n="body">
-          placeholder <a href="legal/privacy.html" data-cookie-i18n="link">placeholder</a>.
+          placeholder <a href="/legal/privacy.html" data-cookie-i18n="link">placeholder</a>.
         </p>
         <button id="cookie-accept" data-cookie-i18n="accept"></button>
         <button id="cookie-reject" data-cookie-i18n="reject"></button>
@@ -195,7 +195,7 @@ describe('applyCopy', () => {
     expect(body.textContent).toBe(COPY.es.body + ' ' + COPY.es.link + '.');
     const link = body.querySelector('a[data-cookie-i18n="link"]');
     expect(link).not.toBeNull();
-    expect(link!.getAttribute('href')).toBe('legal/privacy.html');
+    expect(link!.getAttribute('href')).toBe('/legal/privacy.html');
   });
 
   test('is a no-op when the banner element does not exist', () => {
@@ -235,6 +235,10 @@ describe('banner markup contract', () => {
   test('contact form links the privacy notice', () => {
     expect(index).toContain('data-i18n="form.privacy"');
     expect(index).toContain('href="legal/privacy.html"');
+  });
+
+  test('cookie banner markup uses a root-relative privacy link (#99)', () => {
+    expect(index).toContain('<a href="/legal/privacy.html" data-cookie-i18n="link">');
   });
 
   test('#cookie-banner-title meets WCAG AA (>= 4.5:1) in dark and light themes', () => {

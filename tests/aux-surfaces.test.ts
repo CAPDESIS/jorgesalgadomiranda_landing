@@ -172,4 +172,16 @@ describe('auxiliary pages share accessible shell (#99)', () => {
       expect(html).toContain('href="/legal/privacy.html"');
     });
   }
+
+  test('404 recovery links preserve chosen EN/ES language (#99)', () => {
+    const html = read('404.html');
+    expect(html).toMatch(/<a class="link primary" href="\/\?lang=en">[\s\S]*?Back to home[\s\S]*?<\/a>/);
+    expect(html).toMatch(/<a class="link" href="\/\?lang=es">[\s\S]*?Volver al inicio[\s\S]*?<\/a>/);
+  });
+
+  test('cookie-banner.js emits a root-relative privacy link so legal/ and deep 404 paths resolve (#99)', () => {
+    const script = read('assets/js/cookie-banner.js');
+    expect(script).toContain("a.href = '/legal/privacy.html';");
+    expect(script).not.toContain("a.href = 'legal/privacy.html';");
+  });
 });

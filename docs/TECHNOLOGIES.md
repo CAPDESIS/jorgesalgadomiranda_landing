@@ -140,12 +140,13 @@ Commit messages are clean, concise, and authored without AI attribution.
 Repo lives at `github.com/CAPDESIS/jorgesalgadomiranda_landing`.
 Production deploy remains a manual SHA promotion via FTPS (`deploy.yml`).
 
-All five workflows run on GitHub-hosted `ubuntu-latest`, which is the fleet
+All six workflows run on GitHub-hosted `ubuntu-latest`, which is the fleet
 policy for public repositories (`CAPDESIS/CapLiving#525` containment):
 
 | Workflow | Triggers |
 |----------|----------|
 | `ci.yml` | `push` to `main`, `pull_request` to `main` |
+| `develop-check.yml` | `pull_request` to `develop`, `main` |
 | `gitleaks.yml` | `push` to `main`/`master`, `pull_request` to `main`, `workflow_dispatch` |
 | `test.yml` | `push` to `main`, `pull_request` to `main`, `workflow_dispatch`, weekly Sunday `schedule` (`30 11 * * 0`) |
 | `release-policy.yml` | `pull_request` to `main`, `workflow_dispatch`, weekly Sunday `schedule` (`30 11 * * 0`) |
