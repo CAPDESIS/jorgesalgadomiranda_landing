@@ -540,3 +540,16 @@ describe('main verdicts and PR supersession', () => {
     });
   }
 });
+
+describe('inline cookie-banner IIFE uses no var (#117)', () => {
+  test('trailing cookie IIFE declares with const/let only', () => {
+    const index = read('index.html');
+    const marker = '<script src="assets/js/cookie-banner.js"></script>';
+    const at = index.indexOf(marker);
+    expect(at).toBeGreaterThan(-1);
+    const trailing = index.slice(at);
+    expect(trailing).not.toMatch(/(^|\s)var\s/);
+    expect(trailing).toContain("const banner = document.getElementById('cookie-banner')");
+    expect(trailing).toContain('let waitingForWelcomeModal = false');
+  });
+});

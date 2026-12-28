@@ -124,7 +124,7 @@ and `html[data-surface="aux"]`.
 
 ### JavaScript style
 - IIFEs or small browser helpers under `assets/js/`
-- `const` over `let`; never `var` in `assets/js/` (the inline consent and cookie-banner ES5 bootstraps in `index.html` use `var`)
+- `const` over `let`; never `var` in `assets/js/` or in the trailing cookie-banner IIFE in `index.html` (the head analytics bootstrap there still uses ES5 `var`)
 - Zero external npm runtime dependencies
 - Immediately frozen objects for `window.__I18N__`
 - Explicit `null`-checks before touching DOM nodes that may not exist on
