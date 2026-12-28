@@ -297,6 +297,14 @@ check('rejects 2001-char accented message', jsm_validate_contact_fields(array_me
 check('rejects numeric name', jsm_validate_contact_fields(array_merge($validBase, ['name' => '12345'])) === 'Invalid name');
 check('rejects script tag in name', jsm_validate_contact_fields(array_merge($validBase, ['name' => '<script>alert(1)</script>'])) === 'Invalid name');
 check('rejects invalid UTF-8 in message', jsm_validate_contact_fields(array_merge($validBase, ['message' => "hello world \x80\xff valid"])) === 'Invalid message');
+// Browsers submit textarea line breaks as CRLF (counts 2 server-side vs 1 in
+// the client maxlength=2000); normalize to LF before measuring (#92 parity
+// with CapdesisWebLanding). A 2000-char LF message with 10 breaks arrives as
+// 2010 raw chars and must still be accepted; 2001 normalized chars must fail.
+$crlfAtLimit = str_repeat('a', 1900) . str_repeat("\r\n" . str_repeat('b', 9), 10);
+check('accepts CRLF message at the 2000-char limit', jsm_validate_contact_fields(array_merge($validBase, ['message' => $crlfAtLimit])) === true);
+check('rejects CRLF message over the 2000-char limit', jsm_validate_contact_fields(array_merge($validBase, ['message' => $crlfAtLimit . 'c'])) === 'Invalid message');
+check('normalizes CRLF and CR in message', jsm_normalize_message("a\r\nb\rc\n") === "a\nb\nc");
 
 // Rate-limit GC removes expired .lock files while preserving fresh ones (#115).
 $gcDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'jsm-rl-gc-test-' . bin2hex(random_bytes(6));
