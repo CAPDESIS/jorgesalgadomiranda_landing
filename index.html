@@ -3045,50 +3045,50 @@
 <script src="assets/js/cookie-banner.js"></script>
 <script>
 (function () {
-  var banner = document.getElementById('cookie-banner');
+  const banner = document.getElementById('cookie-banner');
   if (!banner) return;
 
   // Copy dictionary, the fallback contract and the persist/render logic
   // live in assets/js/cookie-banner.js (unit tested); this IIFE only wires
   // them to this page's DOM and events.
-  var CB = window.JSMCookieBanner;
+  const CB = window.JSMCookieBanner;
 
   // Pull contract from the head IIFE. Fall back to local defaults so the
   // banner still works if the loader script never ran (defense in depth).
-  var contract = window.__jsmConsent || CB.createFallbackContract();
+  const contract = window.__jsmConsent || CB.createFallbackContract();
 
-  var prefs = document.getElementById('cookie-prefs');
-  var configureBtn = document.getElementById('cookie-configure');
+  const prefs = document.getElementById('cookie-prefs');
+  const configureBtn = document.getElementById('cookie-configure');
 
-  var applyCopy = function () {
-    var lang = document.documentElement.getAttribute('data-lang');
-    var dict = CB.pickCopy(lang);
+  const applyCopy = function () {
+    const lang = document.documentElement.getAttribute('data-lang');
+    const dict = CB.pickCopy(lang);
     CB.applyCopy(banner, dict, document);
     CB.applyPrefsCopy(banner, dict);
   };
 
-  var persist = function (accepted, providers) {
+  const persist = function (accepted, providers) {
     try {
       CB.persist(window.localStorage, contract, accepted, undefined, providers);
     } catch (_) { /* storage unavailable */ }
   };
 
-  var dispatchConsent = function (accepted, providers) {
+  const dispatchConsent = function (accepted, providers) {
     try {
-      var detail = { accepted: !!accepted };
+      const detail = { accepted: !!accepted };
       if (providers) detail.providers = providers;
       window.dispatchEvent(new CustomEvent('jsm-cookie-consent', { detail: detail }));
     } catch (_) { /* ignore */ }
   };
 
-  var hide = function () {
+  const hide = function () {
     banner.dataset.open = 'false';
     banner.setAttribute('aria-hidden', 'true');
   };
 
-  var waitingForWelcomeModal = false;
-  var show = function () {
-    var welcomeModal = document.getElementById('welcome-modal');
+  let waitingForWelcomeModal = false;
+  const show = function () {
+    const welcomeModal = document.getElementById('welcome-modal');
     if (welcomeModal && welcomeModal.dataset.open === 'true') {
       if (!waitingForWelcomeModal) {
         waitingForWelcomeModal = true;
@@ -3105,21 +3105,21 @@
   };
 
   // If a fresh, valid decision is already stored, never render the banner.
-  var prior = contract.read();
+  const prior = contract.read();
   if (!prior) {
     // Small delay lets the page settle before the banner slides in.
     setTimeout(show, 600);
   }
 
   document.getElementById('cookie-accept')?.addEventListener('click', function () {
-    var all = { posthog: true, umami: true, cloudflare: true };
+    const all = { posthog: true, umami: true, cloudflare: true };
     persist(true, all);
     hide();
     dispatchConsent(true, all);
   });
 
   document.getElementById('cookie-reject')?.addEventListener('click', function () {
-    var none = { posthog: false, umami: false, cloudflare: false };
+    const none = { posthog: false, umami: false, cloudflare: false };
     persist(false, none);
     hide();
     dispatchConsent(false, none);
@@ -3129,7 +3129,7 @@
   // persisted until the visitor presses "Save choice".
   configureBtn?.addEventListener('click', function () {
     if (!prefs) return;
-    var open = prefs.hasAttribute('hidden');
+    const open = prefs.hasAttribute('hidden');
     if (open) {
       prefs.removeAttribute('hidden');
       configureBtn.setAttribute('aria-expanded', 'true');
@@ -3140,8 +3140,8 @@
   });
 
   document.getElementById('cookie-save')?.addEventListener('click', function () {
-    var providers = CB.collectProviders(banner);
-    var anyOn = providers.posthog || providers.umami || providers.cloudflare;
+    const providers = CB.collectProviders(banner);
+    const anyOn = providers.posthog || providers.umami || providers.cloudflare;
     persist(anyOn, providers);
     hide();
     dispatchConsent(anyOn, providers);
@@ -3149,7 +3149,7 @@
 
   // Re-render copy when the user switches site language while the banner
   // is still visible.
-  var langToggle = document.getElementById('lang-toggle');
+  const langToggle = document.getElementById('lang-toggle');
   if (langToggle) {
     langToggle.addEventListener('click', function () {
       if (banner.dataset.open === 'true') {
