@@ -721,6 +721,15 @@ check('is_local_request fails closed on missing/invalid peer',
     && jsm_is_local_request(['REMOTE_ADDR' => 'not-an-ip', 'SERVER_NAME' => '127.0.0.1']) === false);
 check('is_local_request rejects private LAN peer',
     jsm_is_local_request(['REMOTE_ADDR' => '192.168.1.20']) === false);
+// Ported from CapdesisWebLanding contract (#92): an IPv4-mapped IPv6 loopback
+// peer must unmap to 127.0.0.1 so jsm_ip_in_cidr matches 127.0.0.0/8.
+check('is_local_request accepts IPv4-mapped IPv6 loopback peer',
+    jsm_is_local_request(['REMOTE_ADDR' => '::ffff:127.0.0.1']) === true);
+check('resolve_client_ip trusts CF-Connecting-IP from IPv4-mapped IPv6 loopback peer',
+    jsm_resolve_client_ip([
+        'HTTP_CF_CONNECTING_IP' => '203.0.113.13',
+        'REMOTE_ADDR' => '::ffff:127.0.0.1',
+    ]) === '203.0.113.13');
 
 // jsm_env_raw tri-state: unset is null, set-empty is '', whitespace-only
 // in an earlier source must not shadow a real value in a later source.
