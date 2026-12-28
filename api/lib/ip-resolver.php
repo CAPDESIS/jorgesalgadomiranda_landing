@@ -107,7 +107,7 @@ function jsm_normalize_ip_bytes(string $ip): ?string {
     }
 
     // Unmap IPv4-mapped IPv6 addresses (::ffff:a.b.c.d -> a.b.c.d) to match IPv4 CIDRs.
-    if (strlen($packed) === 16 && substr($packed, 0, 12) === "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff") {
+    if (strlen($packed) === 16 && substr($packed, 0, 12) === "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff") {
         return substr($packed, 12, 4);
     }
 
