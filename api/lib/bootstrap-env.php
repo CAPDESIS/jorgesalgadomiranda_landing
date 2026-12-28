@@ -43,7 +43,36 @@ function jsm_load_secrets(): void
 }
 
 /**
+ * Read the raw (untrimmed) value of an env var from getenv, $_ENV, or
+ * $_SERVER, in that order. Returns null when the variable is unset in
+ * every source, and the stored string (possibly empty) when it is set.
+ * The empty-vs-unset distinction matters for fail-closed switches such
+ * as TRUSTED_PROXIES="" (trust no proxy headers at all).
+ *
+ * This is the single env-reading implementation for the contact proxy
+ * (#92): nothing under api/lib/ reads getenv/$_ENV/$_SERVER directly
+ * for configuration values; use jsm_env_raw() for tri-state checks and
+ * jsm_env() for a trimmed value with a default.
+ */
+function jsm_env_raw(string $key): ?string
+{
+    $value = getenv($key);
+    if ($value !== false) {
+        return (string) $value;
+    }
+    if (array_key_exists($key, $_ENV) && is_scalar($_ENV[$key])) {
+        return (string) $_ENV[$key];
+    }
+    if (array_key_exists($key, $_SERVER) && is_scalar($_SERVER[$key])) {
+        return (string) $_SERVER[$key];
+    }
+    return null;
+}
+
+/**
  * Read a trimmed env string from getenv, $_ENV, or $_SERVER (#91).
+ * A source that holds only whitespace does not shadow a later source
+ * that holds a real value; the default applies when no source does.
  */
 function jsm_env(string $key, string $default = ''): string
 {
