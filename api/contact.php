@@ -123,7 +123,7 @@ $fields = [
     'email' => is_string($_POST['email'] ?? null) ? strtolower(trim($_POST['email'])) : '',
     'company' => is_string($_POST['company'] ?? null) ? trim($_POST['company']) : '',
     'topic' => is_string($_POST['topic'] ?? null) ? trim($_POST['topic']) : '',
-    'message' => is_string($_POST['message'] ?? null) ? trim($_POST['message']) : '',
+    'message' => is_string($_POST['message'] ?? null) ? jsm_normalize_message($_POST['message']) : '',
     'source_page' => is_string($_POST['source_page'] ?? null) ? trim($_POST['source_page']) : '/',
     'locale' => is_string($_POST['locale'] ?? null) && trim($_POST['locale']) !== '' ? trim($_POST['locale']) : 'es',
 ];
