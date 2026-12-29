@@ -553,3 +553,24 @@ describe('inline cookie-banner IIFE uses no var (#117)', () => {
     expect(trailing).toContain('let waitingForWelcomeModal = false');
   });
 });
+
+describe('DESIGN_SYSTEM cards row matches contact-tier CSS (#117)', () => {
+  test('shared-card line excludes .contact-tier (border-left only, no bg/border)', () => {
+    const doc = read('docs/DESIGN_SYSTEM.md');
+    const css = read('assets/styles.css');
+    // Real rule: editorial row, not an enclosed card. Scope to its block so
+    // unrelated rules elsewhere in the stylesheet cannot mask a regression.
+    const tierAt = css.indexOf('.contact-tier {');
+    expect(tierAt).toBeGreaterThan(-1);
+    const tierBlock = css.slice(tierAt, css.indexOf('}', tierAt));
+    expect(tierBlock).toContain('border-left: 2px solid var(--accent)');
+    expect(tierBlock).toContain('background: none');
+    expect(tierBlock).not.toContain('var(--bg-elev)');
+    // Doc must scope the shared card tokens away from .contact-tier.
+    // In the stale doc the .contact-tier table row sits BEFORE "All share:",
+    // so pin that exact ordering, not the reverse.
+    expect(doc).toContain('The card types above share');
+    expect(doc).toContain('`.contact-tier` is the exception');
+    expect(doc).not.toMatch(/\.contact-tier[^\n]*\n[\s\S]{0,200}All share:/);
+  });
+});
