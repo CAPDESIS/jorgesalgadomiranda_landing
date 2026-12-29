@@ -20,6 +20,18 @@ function jsm_char_len(string $value): int
 }
 
 /**
+ * Browsers submit textarea line breaks as CRLF, which counts as two
+ * characters on the server while the client counted one (same parity
+ * fix as CapdesisWebLanding, #92). Normalize to LF before measuring
+ * and before the text is forwarded, so a message that fits the
+ * client maxlength is not rejected server-side.
+ */
+function jsm_normalize_message(string $message): string
+{
+    return trim(str_replace(["\r\n", "\r"], "\n", $message));
+}
+
+/**
  * Disposable email domain list kept in exact parity with assets/js/email-validation.js (#94).
  *
  * @return list<string>
@@ -118,7 +130,7 @@ function jsm_validate_contact_fields(array $fields)
     if (!is_string($rawMessage) || !preg_match('//u', $rawMessage)) {
         return 'Invalid message';
     }
-    $message = trim($rawMessage);
+    $message = jsm_normalize_message($rawMessage);
     $messageLen = jsm_char_len($message);
     if ($messageLen < 10 || $messageLen > 2000) {
         return 'Invalid message';
