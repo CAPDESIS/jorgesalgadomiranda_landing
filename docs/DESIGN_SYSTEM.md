@@ -147,8 +147,11 @@ Buttons, toggles, navigation and footer links keep a target of at least 44px at 
 | `.oss-card` | Open source row | Padding-left shift 8px, top border accent |
 | `.contact-tier` | Contact Cal.com tier | `border-left: 2px solid var(--accent); background: none` (no enclosing card border) |
 
-All share: `border-radius: 16px` (cards) or `0` (editorial rows),
+The card types above share: `border-radius: 16px` (cards) or `0` (editorial rows),
 `background: var(--bg-elev)`, `border: 1px solid var(--border)`.
+`.contact-tier` is the exception: it uses only
+`border-left: 2px solid var(--accent)` with `background: none` and no
+enclosing border or radius.
 
 ### Stack list item
 
